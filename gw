@@ -1,0 +1,18 @@
+#!/bin/sh
+# 项目构建入口。
+#
+# 为什么必须走这个脚本：
+#   ~/.gradle/gradle.properties（GRADLE_USER_HOME 下的全局配置）里钉死了
+#   systemProp.https.proxyPort=12334，那个代理已经失效。
+#   GRADLE_USER_HOME 的 gradle.properties 优先级高于项目级 gradle.properties，
+#   所以在项目里写 systemProp.* 是无效的；但命令行 -D 的优先级最高，能覆盖它。
+#   这里把四个代理属性置空，等于告诉 JVM “不要用代理”——本机直连即可。
+#
+# 如果你以后处在必须用代理的网络环境下，改下面四个值即可。
+
+exec ./gradlew \
+  -Dhttp.proxyHost= \
+  -Dhttp.proxyPort= \
+  -Dhttps.proxyHost= \
+  -Dhttps.proxyPort= \
+  "$@"

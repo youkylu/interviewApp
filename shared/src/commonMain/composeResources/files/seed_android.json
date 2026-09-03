@@ -1,0 +1,471 @@
+[
+  {
+    "category": "android",
+    "title": "Activity 生命周期",
+    "summary": "onCreate→onStart→onResume→onPause→onStop→onDestroy，外加 onRestart。",
+    "content": "请完整说出 Activity 的生命周期回调顺序，并说明 onPause 与 onStop 的区别与最佳实践。",
+    "answer": "顺序：onCreate（创建，设布局、初始化）→onStart（可见）→onResume（可交互，前台）→onPause（失去焦点，如跳转到另一 Activity，应在此保存轻量状态、停止动画）→onStop（不可见）→onDestroy（销毁，释放资源）→onRestart（stop 后重新 start）。onPause 必须快（影响新 Activity 启动），重操作放 onStop。配置变更会重建走 onDestroy→onCreate。"
+  },
+  {
+    "category": "android",
+    "title": "Fragment 生命周期与与 Activity 关系",
+    "summary": "Fragment 多 onAttach/onCreateView/onDestroyView，随宿主生命周期。",
+    "content": "Fragment 有哪些特有生命周期？Fragment 与宿主 Activity 生命周期如何联动？",
+    "answer": "特有：onAttach（绑 Activity）、onCreateView（建视图）、onActivityCreated（已废弃，用 onViewCreated）、onDestroyView（视图销毁但实例在，用于 ViewBinding 置空防泄漏）。Fragment 生命周期依附宿主：Activity onPause 会触发其所有 Fragment onPause。注意 Fragment 实例在后台可能保留（setRetainInstance），但视图会重建，UI 引用要在 onDestroyView 清空。"
+  },
+  {
+    "category": "android",
+    "title": "ViewModel 的作用与生命周期",
+    "summary": "横竖屏重建不丢数据，关联 ViewModelStoreOwner。",
+    "content": "ViewModel 解决了什么问题？为什么屏幕旋转后数据还在？",
+    "answer": "ViewModel 以生命周期感知方式持有 UI 相关数据，配置变更（旋转）时不会被销毁，从而避免因重建丢失数据、避免异步回调持有旧视图导致泄漏/崩溃。原理：ViewModel 存在 Activity 的 ViewModelStore 中，重建时系统复用同一 store。但进程被杀（低内存）会丢失，需配合 SavedStateHandle 或 onSaveInstanceState 持久化关键字段。"
+  },
+  {
+    "category": "android",
+    "title": "LiveData 与 StateFlow 区别",
+    "summary": "LiveData 生命周期感知、黏性；StateFlow 需协程作用域、冷流可观察。",
+    "content": "LiveData 和 StateFlow 各自适合什么场景？为什么新项目更推荐 Flow？",
+    "answer": "LiveData：生命周期感知、只在活跃状态通知、黏性（新订阅拿到最新值）、与 DataBinding 集成好，但只能在主线程setValue。StateFlow：Kotlin 协程原生、可在任意 dispatcher、配合 Flow 操作符（map/filter/debounce）做转换、类型明确，但需 lifecycle.repeatOnLifecycle 收集避免后台浪费。新项目用 StateFlow/SharedFlow 统一异步范式，UI 层用 repeatOnLifecycle 收集。"
+  },
+  {
+    "category": "android",
+    "title": "协程（Coroutine）基础",
+    "summary": "轻量线程、suspend 挂起不阻塞、结构化并发。",
+    "content": "什么是 Kotlin 协程？suspend 函数如何做到不阻塞线程？",
+    "answer": "协程是轻量可挂起的并发单元，由 Kotlin 编译器用状态机实现，开销远低于线程。suspend 函数遇到挂起点（如 delay、IO）会暂停并把线程让出给其他任务，完成后在指定 dispatcher 恢复，不阻塞底层线程。结构化并发：用 CoroutineScope 管理生命周期，scope 取消时其子协程一并取消，避免泄漏。常用 Dispatchers：Main/IO/Default。"
+  },
+  {
+    "category": "android",
+    "title": "Dispatcher 与线程池",
+    "summary": "Main 主线程、IO 磁盘网络、Default CPU 密集。",
+    "content": "Dispatchers.Main/IO/Default 分别跑在什么线程？用错会怎样？",
+    "answer": "Main：Android 主线程（UI），更新视图用。IO：共享线程池（64 线程），适合文件、网络、数据库阻塞 IO。Default：CPU 密集型计算（核数线程）。规则：主线程不能做阻塞/耗时（会 ANR），IO 不应跑 CPU 重计算。withContext(Dispatchers.IO) 切换。Room/Retrofit 的 suspend 已切到合适线程，调用方通常在 Main 收集即可。"
+  },
+  {
+    "category": "android",
+    "title": "ViewModelScope 与 lifecycleScope",
+    "summary": "随生命周期自动取消，避免协程泄漏。",
+    "content": "ViewModelScope 和 lifecycleScope 有何不同？为什么要用它们而非 GlobalScope？",
+    "answer": "GlobalScope 永不取消，极易泄漏。viewModelScope 绑定 ViewModel（cleared 时取消），适合发起与界面数据相关的请求。lifecycleScope 绑定 Lifecycle（destroyed 时取消），适合在 Activity/Fragment 里启动协程，配合 repeatOnLifecycle(STARTED) 在界面活跃时才收集 Flow、不可见时挂起，省资源且防崩溃。"
+  },
+  {
+    "category": "android",
+    "title": "Jetpack Compose 重组（Recomposition）",
+    "summary": "状态变化触发重绘，稳定/不可变是关键。",
+    "content": "Compose 的重组是什么？如何避免不必要的重组？",
+    "answer": "当可观察状态变化，Compose 重新执行读取该状态的可组合函数（重组）。优化：状态尽量下沉到最小作用域（用 remember 缓存、把可变状态降到使用它的子组件）、参数用不可变且 @Stable 类型、避免在组合里创建大对象、用 derivedStateOf 包装派生状态、key 稳定、用 Lambda 而非函数引用以防相等性失效。重组应幂等、无副作用（副作用放 LaunchedEffect 等）。"
+  },
+  {
+    "category": "android",
+    "title": "Compose 状态提升（State Hoisting）",
+    "summary": "把可变状态上提，子组件只收值与回调，可测试可复用。",
+    "content": "什么是状态提升？为什么推荐单向数据流？",
+    "answer": "状态提升：把可变 state 移到调用方，子可组合项通过参数接收值并提供事件回调，自身变无状态（stateless）。好处：单一可信源、可复用、易测试、利于预览。配合单向数据流（事件向上、状态向下）：UI 发出事件→ViewModel 处理→状态流出→UI 渲染。典型签名：fun Counter(count: Int, onIncrement: () -> Unit)。"
+  },
+  {
+    "category": "android",
+    "title": "Compose 副作用 API",
+    "summary": "LaunchedEffect/DisposableEffect/rememberCoroutineScope 处理有副作用逻辑。",
+    "content": "Compose 中哪些 API 用于执行副作用？各自生命周期如何？",
+    "answer": "LaunchedEffect(key)：进入组合启动协程，key 变或离开组合时取消，适合一次性请求/导航。DisposableEffect：进入建资源、离开清理（如监听注册/注销）。rememberCoroutineScope：在回调里拿 scope 启动协程（如点击按钮）。rememberUpdatedState：在长生命周期 effect 里拿最新值。SideEffect：每次重组后与非 Compose 代码同步。避免直接在可组合体体内写有副作用逻辑（会重组多次重复执行）。"
+  },
+  {
+    "category": "android",
+    "title": "ViewBinding 与 DataBinding",
+    "summary": "ViewBinding 类型安全找控件，DataBinding 支持布局表达式。",
+    "content": "ViewBinding 和 DataBinding 区别？为什么推荐 ViewBinding？",
+    "answer": "ViewBinding 为每个布局生成绑定类，提供类型安全的视图引用、null 安全、无需 findViewById，编译快、无运行时开销。DataBinding 在其基础上支持布局里的表达式绑定（@{}）、双向绑定、BindingAdapter，但会增加编译时间、易在 XML 写逻辑难调试。多数场景 ViewBinding 足够，MVVM 数据绑定用 StateFlow+repeatOnLifecycle 即可，无需 DataBinding。"
+  },
+  {
+    "category": "android",
+    "title": "RecyclerView 复用机制",
+    "summary": "ViewHolder 复用 onBind 只设差异数据。",
+    "content": "RecyclerView 如何提升长列表性能？onBindViewHolder 里要注意什么？",
+    "answer": "RecyclerView 通过 ViewHolder 复用 Item 视图、只回收离屏项，避免重复 inflate。关键点：onBindViewHolder 只设置与位置相关的数据，不要做耗时或新建对象；用 DiffUtil（配合 ListAdapter/AsyncListDiffer）计算最小变更，避免 notifyDataSetChanged 全量刷新；复杂列表用多种 ViewType。滑快时不要在 onBind 里加载大图（用 Glide 自动管理）。"
+  },
+  {
+    "category": "android",
+    "title": "内存泄漏常见原因",
+    "summary": "长生命周期持短生命周期引用、未注销监听、静态/单例。",
+    "content": "Android 中哪些写法容易造成内存泄漏？如何排查？",
+    "answer": "常见：Activity 被静态变量/单例持有；非静态内部类（Handler/Thread/AsyncTask）隐式持有外部 Activity；未注销广播/EventBus/监听器；Cursor/Bitmap 未关闭；Context 误用（用 Activity 当 Context 传给长存对象应改 Application）。排查：LeakCanary 自动检测、Android Studio Profiler 看内存与引用链、MAT 分析 hprof。用弱引用或 lifecycle 感知及时解绑。"
+  },
+  {
+    "category": "android",
+    "title": "Handler、Looper、MessageQueue",
+    "summary": "线程消息循环，主线程默认有 Looper。",
+    "content": "Android 的消息机制是怎样的？子线程能直接用 Handler 吗？",
+    "answer": "每个线程可有唯一 Looper（prepare 创建、loop 轮询），Looper 持有一个 MessageQueue，Handler 往队列发 Message/Runnable，loop 取出分发给对应 Handler 的 handleMessage（在 looper 所在线程执行）。主线程（ActivityThread）已默认 prepare+loop。子线程用 Handler 需先 Looper.prepare() 再 Looper.loop()（或用 HandlerThread）。Handler 常用于线程切换、定时（postDelayed）。"
+  },
+  {
+    "category": "android",
+    "title": "ANR 的产生与避免",
+    "summary": "主线程超时未响应输入/广播/服务。",
+    "content": "什么操作会触发 ANR？如何避免？",
+    "answer": "ANR：输入事件 5s 无响应、Broadcast onReceive 10s、前台 Service 20s、前台广播前台 10s。根因是主线程做了耗时（IO、复杂计算、锁等待）。避免：主线程只做 UI；文件/网络/数据库放 IO 线程（协程 Dispatchers.IO）；初始化重逻辑延后或异步；避免在 onReceive 里做耗时。用 StrictMode 发现主线程 IO，用 Systrace/Profiler 定位卡顿。"
+  },
+  {
+    "category": "android",
+    "title": "Intent 与跨组件通信",
+    "summary": "显式启动本应用组件，隐式靠 action/category 匹配。",
+    "content": "显式 Intent 和隐式 Intent 有何不同？Intent 能传哪些数据？",
+    "answer": "显式 Intent：指定目标组件类（如 SecondActivity::class），用于应用内跳转。隐式 Intent：指定 action/category/data，由系统匹配可处理的组件（如拨号、打开网页、分享），需声明 intent-filter。Intent 可附 Bundle（基本类型、Parcelable、Serializable）；大对象或复杂数据应传 ID 再查询。PendingIntent 用于通知/Widget 中代表调用方执行操作。"
+  },
+  {
+    "category": "android",
+    "title": "Serializable 与 Parcelable",
+    "summary": "Parcelable 安卓原生更快，Serializable 反射慢。",
+    "content": "为什么 Android 推荐 Parcelable 而非 Java Serializable？",
+    "answer": "Serializable 用 Java 反射序列化、产生大量临时对象、慢且占内存。Parcelable 是 Android 专为跨进程（Binder）设计，手动实现序列化到 Parcel，无反射、快很多，但样板代码多（写 writeToParcel/ CREATOR）。可用 @Parcelize（Kotlin）自动生成。仅在持久化到磁盘等跨 JVM 场景才用 Serializable。Bundle 内部即基于 Parcel。"
+  },
+  {
+    "category": "android",
+    "title": "Service 与 IntentService/WorkManager",
+    "summary": "Service 主线程、后台受限，定时任务用 WorkManager。",
+    "content": "Android 后台执行有哪些方式？前台 Service 与 WorkManager 区别？",
+    "answer": "Service 默认跑主线程，需自己开线程；后台 Service 在 Android 8+ 受限（startForegroundService 须显示通知，否则 ANR/崩溃）。IntentService 已废弃。WorkManager 是 Jetpack 推荐的可靠后台任务框架，支持延迟、周期、约束（网络/充电）、保证执行（即使进程死），底层按版本走 JobScheduler/AlarmManager。前台长任务（音乐/定位）用 foreground Service + 通知。"
+  },
+  {
+    "category": "android",
+    "title": "BroadcastReceiver 与本地广播",
+    "summary": "全局广播跨应用（需权限），LocalBroadcast 同进程已弃用。",
+    "content": "Broadcast 的注册方式？为什么 LocalBroadcastManager 被废弃？",
+    "answer": "静态注册（manifest，应用未启也能收系统广播，受限更多）与动态注册（registerReceiver，需 unregister 防泄漏）。全局广播跨应用但需 exported/权限保护防安全。LocalBroadcastManager 仅同进程、已废弃，官方建议改用 LiveData/StateFlow、LocalBroadcast 等价物用 Flow 或已废。系统广播（网络、电量、开机）注意 Android 版本限制（隐式广播限制）。"
+  },
+  {
+    "category": "android",
+    "title": "Android 权限模型",
+    "summary": "普通/危险权限，危险权限需运行时申请。",
+    "content": "Android 危险权限如何申请？为什么要在使用时申请而不是安装时？",
+    "answer": "普通权限安装即授予。危险权限（位置、相机、通讯录等）需在 manifest 声明并在运行时用 ActivityResultContracts.RequestPermission/RequestMultiplePermissions 动态申请，用户可拒绝且可勾选不再询问。最佳实践：用到才申请（上下文相关）、先解释用途、被拒后引导到设置。Android 11+ 引入一次性权限与后台位置单独授权，权限最小化。"
+  },
+  {
+    "category": "android",
+    "title": "View 的绘制流程",
+    "summary": "measure→layout→draw 三阶段。",
+    "content": "简述 Android 中 View 的 measure、layout、draw 三阶段各自做什么？",
+    "answer": "measure：自顶向下测每个 View 尺寸，父传 MeasureSpec（mode+size：EXACTLY/AT_MOST/UNSPECIFIED）约束子，子算 own 调 setMeasuredDimension。layout：父确定子位置（left/top/right/bottom）。draw：绘制背景、内容（onDraw）、子（dispatchDraw）、装饰（前景/滚动条）。requestLayout 触发 measure+layout，invalidate 仅重绘。过度嵌套会多次 measure，应扁平化布局（ConstraintLayout）。"
+  },
+  {
+    "category": "android",
+    "title": "ConstraintLayout 优势",
+    "summary": "扁平化约束布局，减少嵌套与 measure 次数。",
+    "content": "为什么推荐用 ConstraintLayout 替代多层 LinearLayout/RelativeLayout？",
+    "answer": "传统嵌套布局（LinearLayout 套 LinearLayout）会导致多次 measure，深层级卡顿且难维护。ConstraintLayout 用约束关系把视图扁平化到一层，单次测量出结果，支持链式（chain）、比例、屏障（barrier）、分组（group）、guideline、约束偏向，复杂界面性能与可读性更好。配合 MotionLayout 还能做交互动画。是官方推荐默认根布局。"
+  },
+  {
+    "category": "android",
+    "title": "Bitmap 与 OOM 优化",
+    "summary": "采样加载、复用、RGB_565、及时回收。",
+    "content": "加载大图如何避免 OOM？inSampleSize 怎么用？",
+    "answer": "大图直接 decode 会占巨内存（宽×高×每像素字节）。优化：用 BitmapFactory.Options.inJustDecodeBounds 先拿尺寸，按目标View算 inSampleSize 二次采样缩小；用 inPreferredConfig（RGB_565 省一半）；用 BitmapPool/复用（Glide 已做）；列表用合适尺寸缩略图。Android 8+ 像素存 native 内存，但大图仍要控。及时 recycle（早期）或交给图片库管理。"
+  },
+  {
+    "category": "android",
+    "title": "Glide 与 Coil 图片加载",
+    "summary": "异步加载、缓存、复用、生命周期感知。",
+    "content": "图片加载库（Glide/Coil）解决了哪些问题？",
+    "answer": "解决：主线程切 IO 解码、内存+磁盘多级缓存、Bitmap 复用（避免 GC 抖动）、列表快速滑动的正确加载与取消、生命周期感知（页面销毁停止请求）、圆角/裁剪/占位/淡入、WebP/动图支持。Glide 老牌功能全、基于 ViewTarget；Coil 纯 Kotlin/协程、轻量、与 Compose 集成好（AsyncImage）。不要用手写 HttpURLConnection 加载图片，易泄漏与错位。"
+  },
+  {
+    "category": "android",
+    "title": "OkHttp 与 Retrofit",
+    "summary": "OkHttp 管连接，Retrofit 把接口转 HTTP 调用。",
+    "content": "Retrofit 为什么依赖 OkHttp？拦截器有什么用？",
+    "answer": "Retrofit 是类型安全的 HTTP 客户端封装，把接口注解（@GET/@POST）转 Call/suspend，底层实际网络请求交给 OkHttp。OkHttp 提供连接池、拦截器链、缓存、超时。拦截器用途：统一加 token 头、日志（HttpLoggingInterceptor）、重试、错误处理、mock。suspend 函数直接返回数据类，配合 kotlinx.serialization/Moshi 解析 JSON。注意主线程回调与异常统一处理。"
+  },
+  {
+    "category": "android",
+    "title": "Room 数据库基本使用",
+    "summary": "Entity/Dao/Database 注解，编译期生成 SQL。",
+    "content": "Room 相比原生 SQLite 有什么优势？@Query 的注意点？",
+    "answer": "Room 是 SQLite 的抽象层：用注解定义 Entity/Dao/Database，编译期校验 SQL、生成实现，避免手写样板与运行时 SQL 错误；支持协程 Flow、LiveData、RxJava 返回可观察查询结果。@Query 写 SQL，编译期检查表字段；@Insert/@Update/@Delete 提供默认实现；用 @Relation 处理关联。注意：主线程默认禁止查询（会崩），用 suspend/Flow 或 allowMainThreadQueries（不推荐）。Room KMP 还支持多平台。"
+  },
+  {
+    "category": "android",
+    "title": "Room 迁移（Migration）",
+    "summary": "升版本写 Migration，否则崩溃或清库。",
+    "content": "数据库 schema 变更时如何处理？fallbackToDestructiveMigration 风险？",
+    "answer": "version 自增并在 databaseBuilder.addMigrations(Migration(old,new){db.execSQL(...)}) 写 SQL 迁移，保证用户数据不丢。exportSchema=true 会把 schema 存 JSON 便于 diff。fallbackToDestructiveMigration 在缺迁移时直接删库重建——仅调试可用，生产用会丢全部用户数据。复杂迁移可分阶段（1→2→3）。Room KMP 用 RoomDatabase.Builder 的 addMigration 类似。"
+  },
+  {
+    "category": "android",
+    "title": "依赖注入：Hilt 与 Koin",
+    "summary": "Hilt 编译期（Dagger）、Koin 运行期（轻量）。",
+    "content": "Hilt 和 Koin 的区别与选型？为什么用 DI？",
+    "answer": "DI 解耦构造依赖、便于测试（注入假实现）。Hilt 基于 Dagger，编译期生成代码、类型安全、IDE 友好、与 Android 组件（ViewModel/Worker）生命周期集成好，但学习曲线与编译开销略大。Koin 纯 Kotlin DSL、运行期解析、轻量易上手、无代码生成，但运行期可能出错、无编译期校验。大型严谨项目用 Hilt，快速/多平台项目可用 Koin（本项目手写 DI）。"
+  },
+  {
+    "category": "android",
+    "title": "Jetpack Navigation 组件",
+    "summary": "导航图集中管理，类型安全传参。",
+    "content": "Navigation 组件解决了什么问题？safe args 有什么用？",
+    "answer": "Navigation 用 nav_graph.xml 集中描述页面与跳转，统一处理返回栈、深链接（deep link）、动画、AppBar 标题。NavController 控制 navigate/popBackStack。safe args 插件生成类型安全的传参类（避免 Bundle 手写 key 出错、支持默认值与类型）。配合 BottomNav/NavRail/Navigation Compose 实现单 Activity 多 Fragment/Compose 结构，减少 Activity 跳转耦合。"
+  },
+  {
+    "category": "android",
+    "title": "单 Activity 多 Fragment 架构",
+    "summary": "一个 Activity 容纳多个 Fragment/Compose 屏幕。",
+    "content": "为什么现代 Android 推荐单 Activity 架构？",
+    "answer": "传统多 Activity 跳转由系统管理、开销大、状态恢复复杂、共享转场难。单 Activity 用一个宿主承载多个 Fragment 或 Compose 目的地，跳转由 Navigation 在进程内管理、更流畅、易做共享元素转场、ViewModel 作用域清晰、进程内外状态统一。配合 Navigation Compose 时甚至无需 Fragment，纯 Compose 屏幕切换。仍可按需保留多 Activity（如独立入口）。"
+  },
+  {
+    "category": "android",
+    "title": "启动优化与冷启动",
+    "summary": "减少 Application/首屏初始化，异步/延迟。",
+    "content": "如何优化 App 冷启动速度？",
+    "answer": "冷启动：创建进程→Application.onCreate→首屏 Activity→measure/layout/draw。优化：Application 初始化精简（三方库懒加载或按需、用 App Startup 管理）、首屏布局扁平、避免首帧做网络/重计算、用 SplashScreen API 缩短白屏、异步prefetch、ContentProvider 过多会拖慢（换 App Startup）、用 Baseline Profile 提升解释执行速度。测量用 adb shell am start 与 Perfetto。"
+  },
+  {
+    "category": "android",
+    "title": "ProGuard 与 R8 混淆",
+    "summary": "压缩/混淆/优化，需 keep 反射与序列化类。",
+    "content": "R8 做了什么？哪些类必须 keep？",
+    "answer": "R8（取代 ProGuard）在 release 构建做：压缩（删未用代码/资源）、混淆（短名）、优化（内联等），减小包体、提升安全和启动。必须 keep：被反射/序列化访问的类（Room Entity、Retrofit 接口、JSON 模型、WebView JS 接口、Native 方法）、带 @Keep 或 proguard-rules 声明。混淆会让堆栈难读，需 mapping.txt 还原。资源混淆用 AndResGuard（非官方）。"
+  },
+  {
+    "category": "android",
+    "title": "APK 与 AAB 区别",
+    "summary": "AAB 由 Play 按设备动态分包。",
+    "content": "Android App Bundle（AAB）相比 APK 有什么好处？",
+    "answer": "APK 是装到设备的完整包。AAB 是发布格式，Google Play 按用户设备（ABI、语言、分辨率、密度）动态生成并下发精简 APK（App Bundle + Dynamic Delivery），减小下载体积、支持 Play Feature Delivery（按需模块）与 Asset Delivery。上架 Play 必须 AAB。本地安装调试仍打 APK（assembleDebug）。Windows/国内渠道常直接发 APK。"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin 作用域函数 let/run/apply/also",
+    "summary": "it/this 与返回值的区别，按场景选。",
+    "content": "let、run、with、apply、also 分别怎么用？如何区分？",
+    "answer": "区分看两点：上下文对象是 it 还是 this，返回值是对象本身还是 lambda 结果。apply/also 返回对象本身（用于配置/链式，如 builder.apply{...}）；let/run/with 返回 lambda 结果（用于变换、判空 let{...}）。this 用 apply/run/with（在对象内调用方法），it 用 let/also（避免 this 冲突）。判空用 ?.let，初始化配置用 apply，非空变换用 run。"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin 空安全",
+    "summary": "可空?与非空，?:与 !! 谨慎。",
+    "content": "Kotlin 的空安全机制是怎样的？为什么不要用 !!？",
+    "answer": "类型分可空 T? 与非空 T，编译器在编译期阻止对可空类型的直接调用，必须判空或用安全调用 ?.、Elvis ?:、let。!! 强制断言非空，一旦为空抛 NPE，等于放弃空安全，仅在你 100% 确定且边界处才用并注释原因。返回可空要区分“无数据”与异常。平台类型（Java 返回）无空注解时是 T!，需主动判空或标注，避免隐蔽 NPE。"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin 数据类与密封类",
+    "summary": "data class 自动 equals/hashCode，sealed 受限继承。",
+    "content": "data class 和 sealed class 分别解决什么问题？",
+    "answer": "data class 自动生成 equals/hashCode/toString/componentN/copy，适合模型与 DTO（如接口返回、状态）。sealed class 子类有限且封闭（同一模块），when 可穷举不写 else，适合表示有限状态（UI 状态 Success/Loading/Error、网络结果、路由事件），比 enum 灵活（子类可带不同数据）。二者配合是 Kotlin 表达业务状态的常用组合。"
+  },
+  {
+    "category": "android",
+    "title": "MVVM 架构",
+    "summary": "Model 数据、View 显示、ViewModel 桥接。",
+    "content": "MVVM 中各部分职责？ViewModel 如何与 View 解耦？",
+    "answer": "Model：数据源（网络/数据库/仓库）。View（Activity/Fragment/Composable）：只渲染、发事件。ViewModel：持有 UI 状态、调用业务、暴露可观察状态（StateFlow），不持有 View 引用（避免泄漏）。View 通过数据绑定/收集 Flow 观察状态变化。单向数据流：事件→ViewModel→状态→View。Repository 介于 ViewModel 与数据源之间，统一数据入口。关注点分离、可测试。"
+  },
+  {
+    "category": "android",
+    "title": "Repository 仓储模式",
+    "summary": "统一数据入口，屏蔽数据源差异。",
+    "content": "为什么要在 ViewModel 和数据源之间加 Repository？",
+    "answer": "Repository 聚合多个数据源（远程 API、本地 DB、缓存、内存），对上层暴露统一接口（如 getQuestions()），隐藏“网络优先还是本地优先”“缓存策略”等细节。好处：ViewModel 不关心数据来自哪、易替换实现、便于单测（注入假 Repository）、支持离线优先（本地取、后台刷新）。是 MVVM/MVI 中数据层的推荐抽象，避免 ViewModel 直接调 Retrofit/Room。"
+  },
+  {
+    "category": "android",
+    "title": "Flow 与冷流/热流",
+    "summary": "flow 冷流按需，StateFlow/SharedFlow 热流可共享。",
+    "content": "冷流 Flow 与热流 StateFlow/SharedFlow 区别？",
+    "answer": "冷流 flow{}：被 collect 才执行、每个收集者独立从头跑、可取消。StateFlow：有初始值、黏性（新收集者拿到最新）、并发安全、适合 UI 状态（类似 LiveData）。SharedFlow：无初始值、可配置 replay、可配置是否黏性、适合事件（如 Toast/导航，一次性不重放）。用 shareIn/stateIn 把冷流转热流供多收集者共享，注意 scope 与 started 策略（WhileSubscribed 省资源）。"
+  },
+  {
+    "category": "android",
+    "title": "DataStore 替代 SharedPreferences",
+    "summary": "类型安全、异步、基于 protobuf/偏好。",
+    "content": "DataStore 相比 SharedPreferences 有什么改进？",
+    "answer": "SharedPreferences 是同步 API、主线程读写可能 ANR、apply 无错误回调、不支持事务。DataStore 分 Preferences（键值，类似 SP 但类型安全、挂起/ Flow 异步、不阻塞主线程）和 Proto（protobuf 强类型结构化）。DataStore 在事务里原子更新、崩溃安全、可被 Flow 观察。迁移：用 SharedPreferencesMigration 从 SP 平滑过渡。适合存用户设置、轻量标志。"
+  },
+  {
+    "category": "android",
+    "title": "WorkManager 使用场景",
+    "summary": "可靠后台任务，约束可配，保证执行。",
+    "content": "什么任务该用 WorkManager 而不是 Handler/AlarmManager？",
+    "answer": "WorkManager 适合需要“保证至少执行一次”的后台任务：上传日志/图片、定期同步、本地通知生成、清理。它按系统版本自动选底层（JobScheduler/AlarmManager/Broadcast），尊重 Doze 与电池优化、可在进程被杀后由系统恢复执行。支持 OneTime/Periodic、输入数据、链式（Then）、约束（网络/充电/空闲/存储）、重试（BackoffPolicy）、唯一工作（防重复）。定时精度受系统限制。"
+  },
+  {
+    "category": "android",
+    "title": "Context 的几种类型与误用",
+    "summary": "Application 长生命周期，Activity 短、别乱传。",
+    "content": "Activity、Application、Service 的 Context 有何区别？为什么单例不能持 Activity？",
+    "answer": "Application Context 随进程存活，无 UI、不能启动普通 Activity（需 NEW_TASK）、不能 inflate 主题相关布局。Activity Context 随界面生命周期，能启动 Activity、能用主题。Service Context 近似 Application。误用：单例/静态持 Activity 引用会泄漏整个界面（甚至视图树）。单例里需要 Context 时用 Application（getApplicationContext）。长生命周期对象持短生命周期 Context 是常见内存泄漏源。"
+  },
+  {
+    "category": "android",
+    "title": "RecyclerView DiffUtil",
+    "summary": "计算最小差异，避免全量刷新闪烁。",
+    "content": "为什么列表更新要用 DiffUtil/ListAdapter？",
+    "answer": "notifyDataSetChanged 会让整个列表重绑、丢失动画、可能闪烁、性能差。DiffUtil 对比新旧列表，算出增删移改的最小操作，只刷新变化项，保留 ViewHolder、支持位移动画。ListAdapter 内部已集成 AsyncListDiffer（后台线程算 diff 不卡 UI）。需正确实现 areItemsTheSame（同id）与 areContentsTheSame（内容相同）。注意数据类 equals 要准，否则 diff 失效。"
+  },
+  {
+    "category": "android",
+    "title": "屏幕适配（dp 与多分辨率）",
+    "summary": "dp 密度无关，限定符与最小宽度。",
+    "content": "Android 用 dp 而非 px 的原因？多分辨率如何适配？",
+    "answer": "dp 是密度无关像素，系统按屏幕 dpi 转实际 px，使同一 dp 在不同密度设备物理尺寸相近。适配：用 dp/sp（字体）、 ConstraintLayout 百分比/约束自适应、用最小宽度限定符 values-sw360dp 提供不同尺寸资源、提供多套图（mdpi~xxxhdpi）或用矢量图/WebP、9-patch。字体用 sp 跟随系统字号（无障碍）。避免写死 px 与固定宽高，横竖屏用不同布局目录。"
+  },
+  {
+    "category": "android",
+    "title": "onSaveInstanceState 与 ViewModel",
+    "summary": "ViewModel 抗配置变更，Bundle 抗进程被杀。",
+    "content": "ViewModel 能替代 onSaveInstanceState 吗？两者如何配合？",
+    "answer": "不能互相替代。ViewModel 在配置变更（旋转）时保留，但进程被系统回收（低内存）会销毁，数据丢失。onSaveInstanceState 把少量关键数据存入 Bundle（有大小限制 ~1MB、需可序列化），进程死后重建时 onCreate/onRestoreInstanceState 取回。分工：大/可重建数据放 ViewModel（如网络结果），关键小状态（滚动位置、输入、ID）用 SavedStateHandle（ViewModel 集成）持久化。两者互补。"
+  },
+  {
+    "category": "android",
+    "title": "Binder 与 IPC 机制",
+    "summary": "Android 跨进程通信核心，基于 OpenBinder。",
+    "content": "Binder 是什么？为什么 Android 用 Binder 做 IPC？",
+    "answer": "Binder 是 Android 的跨进程通信机制，基于内核驱动，客户端通过代理对象调用服务端（AIDL 定义接口），数据一次拷贝（比传统 IPC 多次拷贝高效）、带 UID/PID 校验安全、支持对象引用。四大组件跨进程（如 Service）、ContentProvider、系统服务（AMS/WMS）底层都是 Binder。相比 socket/管道，Binder 性能高、易用、有身份鉴权。理解 Binder 有助于排查跨进程调用与性能。"
+  },
+  {
+    "category": "android",
+    "title": "ContentProvider 与权限",
+    "summary": "跨应用结构化数据共享，需声明与授权。",
+    "content": "ContentProvider 的用途？为什么现在不常用？",
+    "answer": "ContentProvider 向其他应用暴露结构化数据（URI + CRUD），系统通过它管理通讯录、媒体库等。需 manifest 声明 authority、用 UriMatcher 路由、可加 read/write 权限。现代趋势：应用间数据共享更多用 ContentResolver + 临时授权 URI、或直接用文件/Content 分享（FileProvider），跨应用直接暴露 Provider 渐少；同应用内更倾向用 Room 而非 Provider。注意 SQL 注入与权限校验。"
+  },
+  {
+    "category": "android",
+    "title": "Jetpack Compose 与 View 互操作",
+    "summary": "ComposeView 嵌 XML，AndroidView 嵌 View。",
+    "content": "在现有 XML 项目里如何逐步引入 Compose？反过来呢？",
+    "answer": "XML 中用 ComposeView（androidx.compose.ui.platform）承载 Compose 内容；Compose 中用 AndroidView 包裹传统 View（如 MapView、WebView、第三方自定义 View）。主题需桥接（ComposeView 设 ComposeTheme）。状态互通：用 remember/state 与 View 的 listener 双向绑定。逐步迁移策略：新页面用 Compose，旧页面保留 XML，关键三方 View 用 AndroidView 嵌入。注意生命周期与上下文正确。"
+  },
+  {
+    "category": "android",
+    "title": "延迟加载（LazyColumn/LazyRow）",
+    "summary": "Compose 的回收列表，item/items 组合。",
+    "content": "Compose 中如何实现高性能长列表？与 RecyclerView 关系？",
+    "answer": "用 LazyColumn/LazyRow（对应竖向/横向列表），内部自动回收离屏项、只组合可见项，性能类似 RecyclerView。用法：items(list){item->...}、item{} 单条目、itemsIndexed 带索引、stickyHeader 吸顶。数据变化用可变且稳定（remember）的快照状态或收集 Flow。配合 key 稳定、contentType 区分类型提升复用。千万勿用 Column 包全量列表（会一次性组合全部，卡死）。"
+  },
+  {
+    "category": "android",
+    "title": "LaunchedEffect 与 produceState",
+    "summary": "副作用拉取数据，produceState 把挂起转状态。",
+    "content": "如何在 Compose 里把挂起函数的结果变成可组合状态？",
+    "answer": "produceState(initial){ ...; value = result } 在组合期间启动协程、把挂起结果写入 State，离开组合取消。适合把非 Compose 的异步源（如动画值、外部库）接入 Compose。更常见做法是在 ViewModel 用 StateFlow 暴露数据，UI 用 collectAsStateWithLifecycle 收集（官方推荐，自动按生命周期暂停）。LaunchedEffect 用于触发一次性动作（如进入页面加载），produceState 用于转换数据源。"
+  },
+  {
+    "category": "android",
+    "title": "WindowInsets 与全面屏适配",
+    "summary": "处理状态栏/导航栏/挖孔遮挡。",
+    "content": "全面屏/刘海屏下如何避免内容被系统栏遮挡？",
+    "answer": "用 WindowInsets 获取状态栏、导航栏、挖孔、IME（键盘）的安全区域，给根布局加 padding 或 modifier（Compose 的 windowInsetsPadding/consumedWindowInsets）。XML 用 fitsSystemWindows 或 androidx.core.view.WindowInsetsControllerCompat。沉浸式要把内容延伸到系统栏后自行处理安全区。键盘弹起用 WindowCompat.setDecorFitsSystemWindows 与 imePadding 避免输入框被挡。"
+  },
+  {
+    "category": "android",
+    "title": "单元测试与 UI 测试",
+    "summary": "JUnit 测逻辑，Espresso/Compose UI 测交互。",
+    "content": "Android 测试分哪几层？如何测 ViewModel？",
+    "answer": "本地单元测试（test/，JUnit+MockK，快，测 ViewModel/仓库/工具，不依赖设备）；插桩/仪表化测试（androidTest/，Espresso 测 View、ComposeTestRule 测 Compose、UI Automator 跨 App）；集成测试用 Hilt 测试模块或 Fake 仓库。测 ViewModel：构造带 Fake Repository，触发方法，断言 StateFlow 值（Turbine 收集）。主线程用 Robolectric/UnconfinedTestDispatcher。测试要快、独立、确定。"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin 协程取消与超时",
+    "summary": "cancel 协作取消，withTimeout 抛异常。",
+    "content": "协程取消是怎么工作的？为什么死循环不会取消？",
+    "answer": "协程取消是协作式：cancel 设取消标志，协程在挂起点检查并抛出 CancellationException 结束。因此含 while(true) 且不含挂起点的循环无法被取消（要加 yield() 或检查 isActive）。withTimeout/wthTimeoutOrNull 在超时时取消并抛 TimeoutCancellationException。finally 块做清理（注意不能用 suspend）。父取消子一并取消；NonCancellable 可让清理继续。用 ensureActive() 主动检查。"
+  },
+  {
+    "category": "android",
+    "title": "Android 打包体积优化",
+    "summary": "ABI 分包、资源压缩、移除无用、矢量图。",
+    "content": "如何减小 Android APK/AAB 体积？",
+    "answer": "方法：R8/混淆压缩代码；resConfigs 只留必要语言；AndroidX 按需引入；图片用 WebP/矢量（vector drawable）替代多套 png；NDK 用 ndk.abiFilters 只打所需 ABI（上传 AAB 由 Play 按设备下发对应 so，本地 APK 可拆分 arm64-v8a 等）；移除未用资源（shrinkResources）；避免引入大字体/全量库（如只引 gson 不用整个 retrofit 全家桶）。分析用 APK Analyzer。"
+  },
+  {
+    "category": "android",
+    "title": "Jetpack Compose 主题与 Material3",
+    "summary": "MaterialTheme 提供 color/type/shape。",
+    "content": "Compose 中如何统一定义与应用主题？暗色模式怎么支持？",
+    "answer": "用 MaterialTheme(colorScheme=, typography=, shapes=) 包裹应用，子组件用 MaterialTheme.colorScheme.primary 等取色。Material3 用 dynamicColor（跟随壁纸）与 lightColorScheme/darkColorScheme。暗色：根据 isSystemInDarkTheme() 或用户偏好切换两套 scheme。自定义组件读取局部 compositionLocal。Typography/Shapes 统一管理。主题集中使换肤/品牌色/无障碍对比度一致且易维护。"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin 内联函数与 reified",
+    "summary": "inline 消除调用开销，reified 保留类型。",
+    "content": "inline 与 reified 类型参数解决了什么问题？",
+    "answer": "inline 在调用处展开函数体，消除 lambda/高阶函数调用开销（如 repeat、测量），可与 crossinline/noinline 控制。reified 让内联函数的泛型参数在运行时可用（inline fun <reified T> ...），从而 T::class、is T 判断（标准泛型因擦除做不到）。典型用途：startActivity<T>()、findView、序列化泛型解析。注意 inline 增大字节码，递归/大函数不宜 inline。"
+  },
+  {
+    "category": "android",
+    "title": "App 启动白屏与 SplashScreen",
+    "summary": "windowBackground 占位，SplashScreen API 平滑。",
+    "content": "冷启动白屏/黑屏怎么解决？",
+    "answer": "白屏是系统绘制 window 背景到首帧之间的空窗。旧方案：给 theme 设 windowBackground（品牌图/纯色）作为占位，首屏就绪后切回正常 theme，视觉上“秒开”。Android 12+ 提供 SplashScreen 兼容 API（核心库）：配置 icon/背景/动画时长，自动在冷启动显示并平滑退出到应用。避免在 Application/首 Activity 做重活延长白屏。测量首帧用 reportFullyDrawn。"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin 集合操作符与序列",
+    "summary": "链式惰性用 asSequence 省中间集合。",
+    "content": "map/filter 直接调用与 asSequence 的区别？何时用序列？",
+    "answer": "List 的 map/filter 每次都产生新中间集合，链式多次遍历多份拷贝、大数据低效。asSequence() 转惰性序列，操作延迟到末端（toList/first）一次性计算、可短路（如 first 找到即停）、不生成中间集合。适合多步变换且数据量大或可能提前终止。但小集合上序列有额外开销，未必更快；且序列不保存中间结果，多次末端会重算。按数据规模权衡。"
+  },
+  {
+    "category": "android",
+    "title": "Android 进程与多进程",
+    "summary": "manifest 配 process，独立内存、需 IPC。",
+    "content": "为什么要给组件配置独立进程？多进程有什么坑？",
+    "answer": "配置 android:process 让组件跑在独立进程（如推送、WebView、保活、降主进程 OOM）。好处：隔离崩溃/内存、主进程不被大 WebView 拖垮。坑：进程间不共享内存与静态变量、Application 会重建多次、需 IPC（Binder）通信、SharedPreferences 多进程有并发问题（用 Mode.MULTI_PROCESS 或不靠谱，建议 DataStore/ContentProvider）、整体内存占用翻倍。非必要不加多进程。"
+  },
+  {
+    "category": "android",
+    "title": "Click 防抖与重复点击",
+    "summary": "短时间内忽略重复点击，避免重复提交。",
+    "content": "如何防止按钮被快速连点触发多次请求？",
+    "answer": "连点会导致重复提交/重复跳转。方案：点击后置标志位（isClickable=false）一段时间再恢复；用时间戳判断间隔（>500ms 才响应）；Compose 用 debounce 或 MutableSharedFlow 配合 throttleFirst；封装 Clickable 扩展；ViewModel 侧用幂等/loading 状态禁用按钮。注意只屏蔽 UI 不够，关键业务要服务端幂等（订单号/请求 token）。结合 loading 态更稳妥。"
+  },
+  {
+    "category": "android",
+    "title": "Android 12+ 启动图标适配",
+    "summary": "自适应图标（前景+背景），统一圆/方外形。",
+    "content": "什么是自适应图标（Adaptive Icon）？为什么要做？",
+    "answer": "自适应图标把图标拆成前景层与背景层，系统按设备形状（圆、方、圆角方、水滴）裁切，保证不同 launcher 外形一致、可做视差动画。需在 mipmap-anydpi-v26 的 ic_launcher.xml 引用 foreground/background 两张图（或 vector），并在 manifest 引用。旧设备用传统 png。不做会出现异形/白边/被裁剪。Launcher 图标用 web 工具生成全套密度，避免手动缩放失真。"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin 协程与回调互转",
+    "summary": "suspendCancellableCoroutine 包回调。",
+    "content": "如何把基于回调的 API（如旧 SDK）桥接成 suspend？",
+    "answer": "用 suspendCancellableCoroutine { cont -> oldApi.doSomething(callback) } 在回调里 cont.resume(result) 或 cont.resumeWithException(e)，并在 invokeOnCancellation 里取消底层请求。这样旧回调式 SDK 能融入协程、支持取消与异常。反之 callbackFlow 把流式回调转 Flow（用 awaitClose 清理）。Retrofit/Room 已原生支持 suspend，无需手写。注意避免泄露回调与重复 resume（会抛异常）。"
+  },
+  {
+    "category": "android",
+    "title": "Android 安全存储 Keystore",
+    "summary": "密钥存系统 Keystore，明文存 EncryptedSharedPreferences。",
+    "content": "敏感数据（token/密码）该如何存储？",
+    "answer": "不要明文存 SP/数据库。用 Android Keystore 生成/存储密钥（不导出、硬件级保护 TEE），配合 EncryptedSharedPreferences 或 EncryptedFile（Jetpack Security）用该密钥做 AES 加密，明文落盘。token 也可放 HttpOnly+Secure cookie（WebView 场景）。生物识别用 BiometricPrompt 解锁密钥。避免自己实现加密（易错）。注意旧设备 Keystore 能力差异与备份/恢复策略。"
+  },
+  {
+    "category": "android",
+    "title": "Compose 性能：stable 与 immutable",
+    "summary": "参数稳定才能跳过重渲染。",
+    "content": "为什么 Compose 中数据类/函数参数要尽量 stable？",
+    "answer": "重组时 Compose 比较参数是否变化决定是否跳过子组件。若参数是 @Stable（不可变且变更可观察）或 immutable（如基本类型、被 @Immutable 标注、data class 全 val），可安全跳过重组；若是不稳定类型（含 var、未标注的集合接口如 List），Compose 保守地每次重渲染（或无法跳过）。所以：用 val 而非 var、用具体类而非接口、给不可变模型加 @Immutable、用 remember 缓存计算，减少不必要重组开销。"
+  },
+  {
+    "category": "android",
+    "title": "Android 电量与后台限制（Doze）",
+    "summary": "Doze/App Standby 推迟后台任务与网络。",
+    "content": "Android 的 Doze 模式对后台行为有什么影响？",
+    "answer": "Doze（息屏静止一段时间后）与应用待机（App Standby，少用的应用）会延迟网络、JobScheduler、同步、Alarm（除了精确告警），以省电。影响：后台定时任务延迟、推送可能延迟到达、AlarmManager 改用 setExactAndAllowWhileIdle 才能在 Doze 下触发。应对：用 WorkManager（系统会按限制调度）、FCM 高优先级消息唤醒、重要定时用精确闹钟并声明权限（Android 12+ SCHEDULE_EXACT_ALARM 受限）。"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin Flow 背压与缓冲",
+    "summary": "buffer/conflate/collectLatest 处理生产消费速率差。",
+    "content": "Flow 上下游速率不一致（背压）怎么处理？",
+    "answer": "当生产快于消费：buffer(n) 用额外协程缓存若干，不阻塞上游；conflate 只保留最新、丢弃中间（适合 UI 只关心最新值）；collectLatest 取消上一个未完成的处理、只处理最新（如搜索输入，旧请求作废）；debounce 防抖合并。当消费快于生产：flowOn 切换上游到 IO 提速。选策略看语义：搜索用 debounce+collectLatest，进度用 conflate，批量用 buffer。"
+  },
+  {
+    "category": "android",
+    "title": "Android 资源限定符与多语言",
+    "summary": "values-zh/values-en、drawable 密度、横竖屏。",
+    "content": "Android 如何按设备/地区加载不同资源？",
+    "answer": "按资源限定符目录在编译期打包、运行时按配置匹配：values-zh/values-en（多语言）、drawable-mdpi~xxxhdpi 与 mipmap（密度）、values-sw<N>dp（最小宽度，适配平板/手机）、layout-land/port（横竖）、night（暗色）、v<N>（API 级别）。系统取最匹配组合，找不到回退默认。多语言用 strings.xml 分目录；动态切换用 ContextWrapper 重建。注意限定符优先级顺序，避免冲突。"
+  }
+]

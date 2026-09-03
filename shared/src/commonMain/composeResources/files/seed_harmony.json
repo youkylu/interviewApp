@@ -1,0 +1,380 @@
+[
+  {
+    "category": "harmony",
+    "title": "ArkTS 与 TypeScript 的关系",
+    "summary": "ArkTS 是 TS 的超集，强化静态类型与并发约束。",
+    "content": "ArkTS 相比 TypeScript 做了哪些限制与增强？为什么 HarmonyOS 选它？",
+    "answer": "ArkTS 在 TypeScript 基础上增强：强制静态类型（禁止 any 宽松化、要求显式类型）、引入声明式 UI 范式、强化并发模型（仅用 Actor 式并发，禁多线程共享状态）、支持定长数组/联合枚举等。限制：不支持结构性类型宽松、禁用运行时改类型等动态特性以提升性能与确定性。目的：在资源受限设备上获得可预测性能、更好 AOT 编译、规避并发坑。开发者写起来接近 TS，但编译与运行更稳更快。"
+  },
+  {
+    "category": "harmony",
+    "title": "声明式 UI（ArkUI）核心思想",
+    "summary": "用 UI 描述状态，状态变自动更新界面。",
+    "content": "ArkUI 的声明式开发与命令式有什么不同？UI 描述如何与数据绑定？",
+    "answer": "声明式：用 ArkTS 组件（Column/Row/Text/Button 等）以嵌套函数式语法描述“状态到界面”的映射，框架负责把描述渲染成原生视图并在状态变化时高效差分更新。命令式需手动创建/修改控件。数据绑定靠状态装饰器：@State 变化触发所属组件重绘，@Link/@Prop 跨组件同步，@Observed/@ObjectLink 观察嵌套对象。UI 是 build() 的返回值，纯描述、无副作用。对比 Flutter/Jetpack Compose/SwiftUI 思路一致。"
+  },
+  {
+    "category": "harmony",
+    "title": "Stage 模型与 FA 模型",
+    "summary": "Stage 为应用进程模型，FA 为旧表单模型。",
+    "content": "HarmonyOS 的 Stage 模型和 FA 模型有什么区别？为什么推荐 Stage？",
+    "answer": "FA（Feature Ability）是早期模型，每个 Ability 跑独立进程、配置文件用 config.json，开发简单但进程多、资源占用高、Ability 间通信受限。Stage 是现行推荐模型：应用多 Ability 共享一个进程（按 HAP 与 Extension 划分），统一Module/Ability/Window 概念、生命周期更清晰、窗口与组件解耦、支持多窗口与更细权限、配置用 module.json5。Stage 在性能、安全、扩展能力（ExtensionAbility）上更优，新应用默认用 Stage。"
+  },
+  {
+    "category": "harmony",
+    "title": "Ability 与 UIAbility",
+    "summary": "Ability 是能力单元，UIAbility 带界面。",
+    "content": "HarmonyOS 中 Ability 是什么？UIAbility 与 ExtensionAbility 区别？",
+    "answer": "Ability 是应用能力的抽象单元，是调度的最小单位。UIAbility 承载用户界面（与窗口绑定，类似 Android Activity/iOS UIViewController），负责页面生命周期与窗口管理。ExtensionAbility 是无界面的扩展能力（如分享、拍照、输入法、闲管、卡片），由系统在特定场景拉起，开发者实现特定回调。一个应用可有多个 UIAbility（不同入口/多任务）与若干 Extension。Ability 在 module.json5 声明 skills/permissions。"
+  },
+  {
+    "category": "harmony",
+    "title": "UIAbility 生命周期",
+    "summary": "onCreate→onWindowStageCreate→onForeground→后台→销毁。",
+    "content": "UIAbility 的生命周期回调有哪些？窗口在哪个阶段创建？",
+    "answer": "回调：onCreate（Ability 创建，初始化全局资源）、onWindowStageCreate（窗口stage 就绪，在此 loadContent 加载首页 AbilitySlice/页面）、onForeground（进入前台可见）、onBackground（退后台）、onWindowStageDestroy、onDestroy（销毁，释放）。注意 UI 不在 Ability 直接画，而是在 WindowStage 里通过 loadContent 指定入口页面。页面级生命周期在 @Entry 组件（aboutToAppear/onPageShow 等）。前台/后台切换做资源释放与恢复。"
+  },
+  {
+    "category": "harmony",
+    "title": "@State 状态装饰器",
+    "summary": "组件内部私有状态，变化触发重绘。",
+    "content": "@State 在 ArkUI 中起什么作用？为什么状态要用它修饰？",
+    "answer": "@State 修饰组件内部私有状态变量，当其值变化时会自动触发当前组件重新执行 build() 刷新 UI。普通变量改了视图不会更新，所以需要在 UI 上反映的状态必须用 @State（或 @Link/@Prop 等）修饰。限制：@State 仅当前组件可见，不支持跨组件直接传；类型需可观察（基本类型、@Observed 类、数组/对象经框架包装）。配合双向绑定（$ 符号）用于 TextInput 等可编辑组件。是 ArkUI 状态驱动渲染的基础。"
+  },
+  {
+    "category": "harmony",
+    "title": "@Link 与 @Prop 的区别",
+   "summary":"Link 双向同步引用，Prop 单向传值。",
+    "content": "@Link 和 @Prop 各自如何与父组件通信？",
+    "answer": "@Prop 是单向：父传子值，子改不影响父（值拷贝），适合只展示或子内部用。@Link 是双向：子通过 $ 绑定父的 @State/@Link，子改父同步、父改子同步，共享同一数据源（引用同步），适合表单联动、开关。使用：父传 $state，子声明 @Link state: Type。注意 @Link 必须与父的可绑定数据源配对，不能独立初始化。选型：需回写父用 @Link，仅接收用 @Prop。二者都要求类型可观察。"
+  },
+  {
+    "category": "harmony",
+    "title": "@Provide/@Consume 跨层传递",
+    "summary": "祖先 Provide，任意后代 Consume，免逐层传。",
+    "content": "当组件层级很深时，如何避免逐层透传状态？",
+    "answer": "@Provide 在祖先组件声明并注入状态，任意后代用 @Consume 同名消费，无需在中间层逐层传参（避免 prop drilling）。适合主题、用户信息、语言等全局/半全局状态。@Consume 自动按变量名匹配最近的 @Provide，双向同步。相比 @Link 需要逐层显式传 $，$Provide/$Consume 跨多层更省事。注意命名唯一、避免滥用全局导致状态来源不明。配合 AppStorage 可做全应用级共享。"
+  },
+  {
+    "category": "harmony",
+    "title": "@Observed 与 @ObjectLink",
+    "summary": "观察嵌套类对象内部属性变化。",
+    "content": "@State 为什么观察不到对象内部属性变化？@Observed/@ObjectLink 怎么解决？",
+    "answer": "@State 对 class 实例只观察引用是否替换，对象内部属性改了（如 user.name=...）不会触发刷新。解决：用 @Observed 修饰该类（使其属性可观察），在子组件用 @ObjectLink 接收该实例，访问其属性变化时即刷新。常用于列表项模型、嵌套表单。数组/对象本身用 @State 配合框架的包装也能观察增删改，但深层嵌套属性需 @Observed。注意 @ObjectLink 变量不能在本地初始化、必须来自父。"
+  },
+  {
+    "category": "harmony",
+    "title": "AppStorage 与 LocalStorage",
+    "summary": "AppStorage 全局单例，LocalStorage 页面级。",
+    "content": "应用级与页面级的状态共享分别用什么？",
+    "answer": "AppStorage 是应用全局单例存储（进程级 KV），任意组件用 @StorageLink/@StorageProp 绑定，适合登录态、主题、全局设置，跨 Ability/页面共享。LocalStorage 是页面级（UIAbility 内）存储，随 Ability 生命周期，用 @LocalStorageLink 在页面内共享，需 Ability 创建时传入。@StorageProp 单向、@StorageLink 双向。二者都基于 Persistence 持久化（PersistentStorage）落盘。区别于组件内 @State，它们是跨组件/跨页面共享通道。"
+  },
+  {
+    "category": "harmony",
+    "title": "模块类型 HAP/HAR/HSP",
+    "summary": "HAP 可装可跑，HAR 静态库，HSP 动态共享。",
+    "content": "HarmonyOS 的 HAP、HAR、HSP 分别是什么？",
+    "answer": "HAP（Harmony Ability Package）是可安装运行的能力包，分 entry（主模块，含入口）与 feature（动态特性模块），是应用交付的基本单元。HAR（Harmony Archive）是静态共享包（库），编译时打进引用方，适合组件/工具库。HSP（Harmony Shared Package）是动态共享包，多模块运行时共享同一份代码/资源，减小包体与内存。开发公共 UI/逻辑用 HAR/HSP，应用主体用 HAP。多 HAP 支持按需加载特性。"
+  },
+  {
+    "category": "harmony",
+    "title": "应用包 APP 与多 HAP",
+    "summary": "APP 是上架包，含多个 HAP。",
+    "content": "什么是 APP Pack？多 HAP 有什么好处？",
+    "answer": "APP Pack（.app）是发布上架的形态，包含 entry HAP、若干 feature HAP、描述文件与签名，由应用市场按设备/用户分发。多 HAP（entry+feature）支持：按需加载（用到某功能才下对应 feature HAP，减小首包）、模块化团队协作、按设备能力裁剪。feature HAP 通过 router 动态跳转。相比单 HAP 更有利于大型应用包体与体验。开发调试可直接推 HAP 到设备。"
+  },
+  {
+    "category": "harmony",
+    "title": "module.json5 配置",
+    "summary": "声明 Ability、权限、技能、元数据。",
+    "content": "Stage 模型的模块配置文件 module.json5 主要声明什么？",
+    "answer": "module.json5 取代旧 config.json，声明：module 信息（name/type/deviceTypes）、abilities 列表（每个 UIAbility/Extension 的 name/srcEntry/description/icon/launchType/skills）、requestPermissions（所需权限）、skills（ability 能响应的 want 过滤，如入口、链接）、metadata、dependencies、distributionFilter。它决定应用有哪些入口、能响应什么意图、需要哪些权限。改完需同步签名与设备类型。配置错误会导致 Ability 拉不起或权限不足。"
+  },
+  {
+    "category": "harmony",
+    "title": "分布式软总线",
+    "summary": "设备间自动发现与通信的基础。",
+    "content": "分布式软总线在 HarmonyOS 中扮演什么角色？",
+    "answer": "分布式软总线是 HarmonyOS 分布式能力的底座：自动发现附近同账号/可信设备、建立虚拟总线、屏蔽蓝牙/WiFi/USB 等物理差异，为上层提供统一的设备管理与通信通道。上层能力（分布式数据、迁移、流转、硬件互助）都建立其上。开发者一般不直接操作软总线，而是用分布式 API（如 deviceManager 发现设备、distributedKVStore 同步数据），由系统经软总线传输。是“超级终端”体验的核心。"
+  },
+  {
+    "category": "harmony",
+    "title": "分布式迁移（Migration/流转）",
+    "summary": "任务在设备间无缝接续。",
+    "content": "什么是应用接续（迁移）？如何实现页面从手机到平板？",
+    "answer": "迁移（Continue/流转）把当前任务状态从一设备接续到另一设备（如手机看视频转到智慧屏）。实现：源端在 onContinue 回调保存状态到 Want 的 continueParams，目标端 Ability 的 onCreate/onNewWant 取回并恢复 UI；需声明 supportContinueTypes、双方同 bundleName 与签名、设备经软总线可信。适合阅读进度、播放、表单。注意：迁移只传轻量状态（不传大文件，大文件用分布式存储或重新拉取），状态要可序列化。"
+  },
+  {
+    "category": "harmony",
+    "title": "分布式数据管理",
+    "summary": "多设备数据一致，KV 与数据库。",
+    "content": "HarmonyOS 如何实现多设备间的数据同步？",
+    "answer": "提供两种：分布式键值库（DistributedKVStore）适合简单 KV，按 storeId 创建、标记同步设备、数据经软总线加密同步，适合偏好/轻量状态；分布式数据库（如 RDB 的分布式模式）适合结构化数据。均需同账号、设备可信、声明权限（DISTRIBUTED_DATASYNC）、设备组网。冲突按策略（如最后写获胜）解决。开发者用 API 像本地一样读写，系统负责同步与一致性。适合跨设备无缝体验（如笔记、设置同步）。"
+  },
+  {
+    "category": "harmony",
+    "title": "Preferences 轻量级存储",
+    "summary": "键值持久化，适合设置。",
+    "content": "HarmonyOS 的 Preferences 怎么用？适合存什么？",
+    "answer": "Preferences（@ohos.data.preferences）是轻量级 KV 持久化，底层文件存储，适合用户设置、开关、小标志。用法：getPreferences(context) 获取实例、get/put（put 后 flush 落盘，有异步 flush 与同步）、delete。特点：全量加载到内存、单进程、不支持复杂查询、不适合大对象或大量结构化数据（那用 RDB）。与前端 localStorage、Android DataStore/SharedPreferences、iOS UserDefaults 定位相同。注意写后需 flush 才真正持久。"
+  },
+  {
+    "category": "harmony",
+    "title": "关系型数据库 RDB",
+    "summary": "SQLite 封装，支持谓词查询与事务。",
+    "content": "HarmonyOS 如何用 RDB 存结构化数据？与分布式结合？",
+    "answer": "RDB（@ohos.data.relationalStore）基于 SQLite，提供建表、增删改查、谓词（RdbPredicates）构建条件、事务。步骤：getRdbStore（建库、onUpgrade 迁移）、executeSql 建表、insert/delete/update/query（用 ValuesBucket 与谓词）。适合结构化本地数据（如本地面试题库）。可开启分布式模式实现多设备同步（见分布式数据）。注意：主线程 IO 会卡，用异步 API 或 TaskPool；版本升级用 onUpgrade 写迁移 SQL。"
+  },
+  {
+    "category": "harmony",
+    "title": "TaskPool 与 Worker 线程",
+    "summary": "TaskPool 任务池，Worker 常驻线程。",
+    "content": "ArkTS 的后台并发有哪些方式？TaskPool 与 Worker 区别？",
+    "answer": "ArkTS 主线程（UI）不能做长耗时。Worker：独立常驻线程，需写 worker 文件、postMessage 通信、适合长生命周期任务（如持续计算/监听）。TaskPool：任务池，派发短任务（taskpool.execute），自动调度、任务完成即回收，无需管理生命周期、更轻量，适合一次性计算（图片处理、排序、解析）。两者都与主线程通过序列化消息通信（不能传函数/对象引用）。优先 TaskPool，长时间运行才用 Worker。注意线程间不可共享状态（Actor 模型）。"
+  },
+  {
+    "category": "harmony",
+    "title": "Promise 与 async/await",
+    "summary": "异步回调扁平化，错误用 try/catch。",
+    "content": "HarmonyOS 异步 API 怎么写？Promise 与 async 如何配合？",
+    "answer": "系统异步 API 多返回 Promise，可用 then/catch 链式处理。更推荐 async/await：把异步调用包成 async 函数，await 等待结果（不阻塞 UI 线程），用 try/catch 捕获异常，写法接近同步、易读。注意 ArkTS 要求并发安全，await 后回到原线程上下文。耗时操作（网络/IO/重算）放 await 调用、内部由系统调度到合适线程；UI 更新仍在主线程。避免在主线程直接做同步重活（会掉帧/ANR）。"
+  },
+  {
+    "category": "harmony",
+    "title": "HTTP 网络请求",
+    "summary": "http 模块发请求，需联网权限。",
+    "content": "HarmonyOS 如何发起网络请求？需要注意什么？",
+    "answer": "用 @ohos.net.http：createHttp() 建请求、request(url, options) 发 GET/POST（可设 header/body/超时）、用 Promise 收响应（responseCode/data/result），用完 destroy() 释放。必须声明 ohos.permission.INTERNET 权限。注意：主线程发请求 OK（底层异步），但响应处理若重计算移到 TaskPool；HTTPS 需系统信任证书；明文 HTTP 受限（配置 domain 白名单/networkSecurityConfig）；大量请求用连接复用与取消。JSON 解析用 JSON.parse。"
+  },
+  {
+    "category": "harmony",
+    "title": "权限模型与申请",
+    "summary": "system_grant 安装授予，user_grant 运行时申请。",
+    "content": "HarmonyOS 权限分哪几类？敏感权限如何申请？",
+    "answer": "权限分 system_grant（安装即授予，如网络）与 user_grant（需运行时弹窗授权，如位置、相机、通讯录、麦克风）。用法：module.json5 声明 requestPermissions；user_grant 在代码中用 abilityContext.requestPermissionsFromUser 申请，处理授权结果，被拒后引导去设置。还有 restricted/permission 等级。最佳实践：用到才申请、先说明用途、最小权限、处理拒绝分支。ACL 权限（system_basic 等）需特殊签名，普通应用慎用。"
+  },
+  {
+    "category": "harmony",
+    "title": "资源分类与访问",
+    "summary": "resources 目录按类型/限定词组织。",
+    "content": "HarmonyOS 的资源如何组织？限定词（qualifier）有什么用？",
+    "answer": "resources 目录按类型分：element（字符串/颜色/尺寸）、media（图片）、profile（配置）、rawfile（任意文件）。用限定词目录（如 en_US/zh_CN、dark/phone/tablet、vertical/horizontal）做多语言/主题/设备适配，系统按设备配置选最匹配资源。代码中用 $r('app.string.x') 引用、rawfile 用 getRawFileContent。资源与代码分离便于国际化与主题切换。注意限定词优先级顺序，避免冲突导致取错资源。"
+  },
+  {
+    "category": "harmony",
+    "title": "ArkUI 布局组件",
+    "summary": "Column/Row/Stack/Flex/Grid/List 组合。",
+    "content": "ArkUI 常用布局容器有哪些？Scroll/List 有何注意？",
+    "answer": "Column（纵向）、Row（横向）、Stack（层叠）、Flex（弹性）、Grid（网格）、List（列表）、Scroll（滚动）、WaterFlow（瀑布流）。布局靠链式属性（width/height/padding/margin/justifyContent/alignItems）与百分比/权重（layoutWeight）。注意：Column/Row 默认不滚动，内容超长需包 Scroll；List 需设高度且子项用 ForEach/ListItem，长列表自动复用。自适应用栅格（GridRow/GridCol）与断点响应不同屏宽。布局性能上扁平优于深嵌套。"
+  },
+  {
+    "category": "harmony",
+    "title": "List 与 ForEach 渲染",
+    "summary": "列表复用，key 稳定保证刷新正确。",
+    "content": "ArkUI 列表如何用 ForEach？key 为什么重要？",
+    "answer": "List 内用 ForEach(arr, (item)=>ListItem(...), item=>item.id) 渲染子项：第一参数据源，第二参 item 到 UI，第三参 keyGenerator 生成稳定唯一 key。key 决定框架如何复用/差分：key 稳定且唯一，增删改时只更新受影响项、动画正确；key 用索引或不稳定值会导致错位、状态串台、性能差。数据变化用新数组（不可变更新）触发刷新。长列表用 LazyForEach（配合 DataSource）做真正懒加载回收，超大数据集必用避免 OOM/卡顿。"
+  },
+  {
+    "category": "harmony",
+    "title": "LazyForEach 与大数据集",
+    "summary": "懒加载回收，配合 IDataSource。",
+    "content": "为什么超长列表要用 LazyForEach 而非 ForEach？",
+    "answer": "ForEach 会一次性构建所有子项组件（即便离屏），数据大时内存暴涨、首屏慢。LazyForEach 配合自定义的 IDataSource，只创建可见项、滚动时回收离屏项，与 Android RecyclerView/SwiftUI LazyVStack 同理。需实现 DataSource 的 totalCount/getData/registerDataChangeListener，数据变更通知刷新。适合成百上千条列表（如本题库的分页列表）。注意 key 唯一、在 DataSource 内管理数据，避免频繁全量刷新（用变更监听局部更新）。"
+  },
+  {
+    "category": "harmony",
+    "title": "自定义组件 @Component",
+    "summary": "复用 UI 单元，build 描述结构。",
+    "content": "如何封装一个可复用的 ArkUI 组件？@Component 与 @Entry 区别？",
+    "answer": "@Component 修饰 struct 使其成为自定义组件，内部 build() 描述 UI，可接收参数（struct 属性）、用 @State/@Prop/@Link 管理状态、通过事件回调与父通信。@Entry 标记应用/页面的入口组件（被 Ability 的 loadContent 加载、有页面生命周期 aboutToAppear/onPageShow 等），一个页面入口必须有 @Entry。普通子组件只用 @Component。复用：把重复 UI 抽成 @Component，参数化、状态下沉，提升可维护性与一致性。"
+  },
+  {
+    "category": "harmony",
+    "title": "路由与页面跳转",
+    "summary": "router 或 Navigation 做页面切换。",
+    "content": "ArkUI 页面间如何跳转传参？router 与 Navigation 区别？",
+    "answer": "旧方式 @ohos.router：router.pushUrl({url, params}) 跳转、router.back() 返回、目标页 router.getParams() 取参，url 对应 pages.json 注册的页面。新推荐 Navigation 组件（声明式导航框架）：用 NavPathStack 管理栈、NavDestination 定义页面，支持分栏/路由拦截/转场动画/深链，更适合复杂应用与多端。传参：轻量用 params（需可序列化），大对象传 id 再查。注意：页面需在 main_pages.json 注册才能 router 跳转。"
+  },
+  {
+    "category": "harmony",
+    "title": "Navigation 组件（新导航框架）",
+    "summary": "声明式路由栈，支持分栏与拦截。",
+    "content": "为什么官方推荐用 Navigation 替代 router？",
+    "answer": "Navigation 是声明式导航框架：NavPathStack 统一管理页面栈，NavDestination 定义各页面，原生支持分栏布局（手机单栏、平板/折叠屏自动分栏）、转场动画、路由拦截（登录校验）、深链接、参数类型安全。相比 router（命令式、页面在 main_pages 注册、栈能力弱），Navigation 更利于复杂应用、多设备自适应、可维护性。大型应用与官方模板默认 Navigation。配合 @Builder 定义路由表，页面解耦、可测试。"
+  },
+  {
+    "category": "harmony",
+    "title": "组件生命周期回调",
+    "summary": "aboutToAppear/Disappear、页面 Show/Hide。",
+    "content": "ArkUI 组件有哪些生命周期？分别在何时调用？",
+    "answer": "自定义组件/页面：aboutToAppear（实例创建、成员变量初始化后、build 前，做数据准备）、aboutToDisappear（销毁前，释放资源/解监听，防泄漏）、onPageShow/onPageHide（页面前后台切换，仅 @Entry 页面）、onBackPress（返回键，可拦截）。与 UIAbility 生命周期不同：组件级轻量、页面级配合 Ability。注意 aboutToDisappear 里不要改状态（已销毁会崩）；耗时初始化放 aboutToAppear 或异步加载避免阻塞首帧。"
+  },
+  {
+    "category": "harmony",
+    "title": "状态管理框架（AppStorage/Persistence）",
+    "summary": "持久化全局状态，重启保留。",
+    "content": "如何把全局状态持久化到磁盘？",
+    "answer": "用 PersistentStorage（配合 AppStorage）把指定 key 持久化到本地，应用启动时自动从磁盘恢复、运行中变更自动写回，适合主题、登录态、设置。用法：PersistentStorage.persistProp('theme','light') 注册，组件用 @StorageLink('theme') 双向绑定。区别于 Preferences（需手动 API 读写），PersistentStorage 与状态装饰器打通、声明式。注意：只持久化少量 KV、不要存大对象（影响启动）；敏感数据加密或存安全区。"
+  },
+  {
+    "category": "harmony",
+    "title": "手势与事件",
+    "summary": "点击/滑动/长按/捏合，手势竞争。",
+    "content": "ArkUI 如何绑定手势？手势冲突怎么处理？",
+    "answer": "用链式手势修饰符：onClick（点击）、gesture(TapGesture/GesturePanel)、onTouch（原始触摸）、PanGesture（拖拽）、LongPressGesture（长按）、PinchGesture（捏合）、RotationGesture（旋转）、SwipeGesture（滑动）。组合手势用 GestureGroup 与 priority/parallel 模式决定同时或互斥。冲突：子组件手势默认优先，父用 .gesture(..., GestureMask.IgnoreInternal) 等控制；列表滑动与内部拖拽需设置手势优先级（priorityGesture）。做好手势响应区与反馈。"
+  },
+  {
+    "category": "harmony",
+    "title": "动画（属性/显式/转场）",
+    "summary": "属性动画、显式 animateTo、组件转场。",
+    "content": "ArkUI 有哪几种动画？怎么实现平滑过渡？",
+    "answer": "三种：属性动画（animation() 链在可动画属性后，状态变自动补间）、显式动画（animateTo/animateToImmediately 包裹状态修改，批量控制曲线时长）、组件转场（transition() 配 if/Visibility 控制进出场，配合 animateTo）。还有共享元素转场、路径动画。关键：只动画支持的属性（width/opacity/translate/backgroundColor 等）；用合适的 curve（ease/spring）与 duration；列表/手势结合做自然反馈。避免动画过长和主线程重计算。"
+  },
+  {
+    "category": "harmony",
+    "title": "自适应布局与折疊屏",
+    "summary": "断点+栅格，响应不同屏宽。",
+    "content": "如何让应用适配手机/平板/折叠屏？",
+    "answer": "用栅格 GridRow/GridCol 与断点（xs/sm/md/lg/xl）按屏宽布局；媒体查询（mediaquery）监听断点/横竖屏切换并调整；资源限定词区分设备；Navigation 在宽屏自动分栏。折叠屏：监听折叠状态（window/display 或 foldStatus）切换单/双栏、避免横竖屏内容错位。原则：使用相对单位（vp/%/layoutWeight）、避免写死尺寸、关键内容在主屏可见、利用额外空间展示更多信息（如平板分栏）。保证各形态可读可点。"
+  },
+  {
+    "category": "harmony",
+    "title": "像素单位 vp/fp",
+    "summary": "vp 密度无关，fp 随字体设置。",
+    "content": "HarmonyOS 的 vp 和 fp 是什么？为何不用 px？",
+    "answer": "vp（virtual pixel）是密度无关像素，系统按屏幕 DPI 缩放，使同 vp 在不同设备物理尺寸一致（类似 Android dp）。fp（font pixel）用于字体，随系统字体大小设置变化（无障碍友好，类似 sp）。px 是物理像素，直接写会因密度不同而大小不一、不适应多设备。布局用 vp、字号用 fp。设计稿常按基准密度标注，开发换算 vp。注意大屏/车机等 DPI 差异，用相对单位保证一致体验。"
+  },
+  {
+    "category": "harmony",
+    "title": "应用签名与证书",
+    "summary": "调试/发布证书+Profile，上架需实名。",
+    "content": "HarmonyOS 应用为什么需要签名？调试与发布有何不同？",
+    "answer": "所有 HAP 必须签名才能安装/上架，证明来源与完整性。调试：DevEco 自动生成调试证书+ProvisionProfile（绑设备，7天有效），用于本地真机。发布：在 AppGallery Connect 申请发布证书与 Profile，打包 .app 上架应用市场（需开发者实名/企业资质）。关键：bundleName 一致、签名指纹匹配、设备 UDID 在调试 Profile 内。多设备/多 HAP 用同一签名。签名错会导致安装失败或能力受限。"
+  },
+  {
+    "category": "harmony",
+    "title": "DevEco Studio 与工程结构",
+    "summary": "基于 IDEA，ohpm 包管理。",
+    "content": "HarmonyOS 用什么 IDE？工程与包管理是怎样的？",
+    "answer": "DevEco Studio（基于 IntelliJ）是官方 IDE，提供模板、预览、模拟器（本地/远程）、调测、签名打包。工程：一个 Project 含多个 Module（entry/feature/HAR/HSP），用 oh-package.json5 声明依赖，ohpm（OpenHarmony Package Manager）安装三方库（类似 npm），仓为 ohpm 中心。构建用 hvigor（基于 gradle 思想）。预览器可实时看 ArkUI 效果。熟悉其工程树、模块配置与模拟器是上手第一步。"
+  },
+  {
+    "category": "harmony",
+    "title": "ArkUI-X 跨平台",
+    "summary": "一套 ArkUI 代码跑 OpenHarmony/Android/iOS。",
+    "content": "ArkUI-X 是什么？能否一套代码多端？",
+    "answer": "ArkUI-X 把 ArkUI 声明式框架扩展到 Android 与 iOS，使同一套 ArkTS UI 代码可编译运行在 OpenHarmony/HarmonyOS、Android、iOS 三端，降低多端开发成本。它复用 ArkUI 渲染与状态机制，底层桥接到各平台原生渲染。平台差异（能力/API/原生控件）通过条件编译与平台桥接处理。适合 UI 一致性要求高的应用。注意：系统专属能力（分布式、原生 SDK）仍需按平台适配，不能 100% 一行不改覆盖所有原生特性。"
+  },
+  {
+    "category": "harmony",
+    "title": "字符串与国际化",
+    "summary": "element/string.json 多语言，$r 引用。",
+    "content": "HarmonyOS 如何实现多语言国际化？",
+    "answer": "把文案放 resources/base/element/string.json（默认）与 resources/zh_CN、en_US 等限定词目录，代码中用 $r('app.string.key') 引用，系统按设备语言选对应文案。动态切换语言需重启Ability或刷新资源。数字/日期/时区用国际化 API 格式化。注意：不要把文案硬编码在组件里（难维护、难翻译）；复数/占位用格式化；RTL 语言（如阿拉伯语）需镜像布局适配。i18n 与 l10n 分离是基本规范。"
+  },
+  {
+    "category": "harmony",
+    "title": "Ability 间通信（Want）",
+    "summary": "Want 描述意图，startAbility 拉起。",
+    "content": "HarmonyOS 不同 Ability 之间如何跳转与传数据？",
+    "answer": "用 Want（意图对象）描述目标：bundleName、abilityName、moduleName、parameters（携带数据，需可序列化）、action/type/uri（匹配 skills）。context.startAbility(want) 拉起（同/跨应用），startAbilityForResult 拿返回。跨应用需对方在 module.json5 声明 skills 且权限允许。数据通过 parameters 传（轻量、Parcel 化），大文件用 URI/分布式存储。与 Android Intent、iOS 隐式/显式跳转理念一致。注意目标可见性与权限。"
+  },
+  {
+    "category": "harmony",
+    "title": "后台任务与长时任务",
+    "summary": "短时任务/长时任务/延迟任务/代理。",
+    "content": "HarmonyOS 后台执行有哪些约束与方式？",
+    "answer": "为省电，后台受限。方式：短时任务（transient task，申请几十秒宽限做保存/同步，需及时结束）、长时任务（continuous task，如音乐/导航/下载，需申请类型与通知）、延迟任务（WorkScheduler，系统择机执行、类似 WorkManager）、后台代理（如推送订阅）。约束：后台 CPU/网络受限、不当使用会被系统管控。原则：前台能做的别拖后台、必须后台的用对应类型并申请权限、及时释放，避免耗电与被杀。"
+  },
+  {
+    "category": "harmony",
+    "title": "线程模型与并发安全",
+    "summary": "Actor 式并发，不共享状态。",
+    "content": "ArkTS 的并发模型有何特点？为什么禁止多线程共享对象？",
+    "answer": "ArkTS 采用 Actor 式并发（类 Worker/TaskPool）：每个线程有独立对象堆，线程间不共享可变状态，只能通过序列化的消息（postMessage）通信，从语言层杜绝数据竞争与锁。这牺牲了少量便利性换取确定性性能与无锁安全，契合资源受限设备与 AOT。因此：不能跨线程传对象引用/闭包、TaskPool 任务函数与其捕获需可序列化、共享大数据用转移所有权或分布式存储。理解这一点能避免“对象在子线程改了主线程没变”的困惑。"
+  },
+  {
+    "category": "harmony",
+    "title": "UI 渲染管线与性能",
+    "summary": "声明→Diff→渲染，避免主线程重活。",
+    "content": "ArkUI 渲染性能优化要点？",
+    "answer": "流程：状态变→框架标记脏组件→重新执行 build 生成新 UI 描述→与旧描述 Diff→仅把变更提交给渲染服务（RS）合成上屏。优化：1) 缩小刷新范围（状态下沉到最小组件、用 @Link/@ObjectLink 而非大 @State 整树刷新）；2) 主线程不做重计算/IO（用 TaskPool/异步 API）；3) 长列表用 LazyForEach；4) 布局扁平、减少嵌套与频繁 measure；5) 用缓存/组件复用；6) 动画用属性动画避免整树。DevEco Profiler 看帧率与耗时。"
+  },
+  {
+    "category": "harmony",
+    "title": "表单与双向绑定",
+    "summary": "TextInput 配 $ 双向，状态驱动。",
+    "content": "ArkUI 中如何实现输入框与状态的双向绑定？",
+    "answer": "TextInput 的 onChange 或 .value 配合状态：用 @State text，TextInput({text: this.text, placeholder}).onChange(v=>this.text=v) 实现单向；ArkTS 支持 $$ 双向绑定语法 TextInput({text: $$this.text}) 更简洁（需状态变量支持）。表单校验：onChange 时校验并提示，提交时整体校验。多字段表单用对象/类封装（@Observed+@ObjectLink 观察内部）。注意输入频繁触发 setState 刷新，复杂校验防抖。与 Vue v-model、SwiftUI TextField($text) 思路一致。"
+  },
+  {
+    "category": "harmony",
+    "title": "弹窗与自定义对话框",
+    "summary": "AlertDialog/CustomDialog/SubWindow。",
+    "content": "HarmonyOS 有哪些弹窗方式？自定义弹窗怎么做？",
+    "answer": "系统弹窗：AlertDialog（确认/取消）、ActionSheet（底部操作表）、PickerDialog（选择）。自定义：CustomDialogController 加载自定义 @CustomDialog 组件，控制 open/close，样式自由；也可开子窗口（SubWindow）做更独立 UI。注意：弹窗是常用交互，需处理层级、遮罩点击关闭、返回键、在Ability销毁前关闭避免泄漏、动画过渡。复杂业务用 Navigation 的模态转场替代弹窗更现代。避免弹窗嵌套过深。"
+  },
+  {
+    "category": "harmony",
+    "title": "资源限定词与多设备",
+    "summary": "media/element 按设备/语言/主题分目录。",
+    "content": "如何让同一应用在不同设备上呈现合适的资源？",
+    "answer": "在 resources 下用限定词子目录组织：语言（zh_CN/en_US）、暗色（dark）、设备类型（phone/tablet/car）、屏幕方向（vertical/horizontal）、分辨率等，系统按当前设备配置取最匹配资源，找不到回退默认（base）。如 tablet 用更大图、car 用高对比配色、dark 用深色图。代码中统一用 $r 引用，无需写死路径。注意限定词优先级与组合规则，避免重复或冲突导致取错。资源与代码解耦是适配多端的关键。"
+  },
+  {
+    "category": "harmony",
+    "title": "卡片（Form）能力",
+    "summary": "桌面卡片，ExtensionAbility 提供。",
+    "content": "HarmonyOS 的桌面卡片（Form）是怎么实现的？",
+    "answer": "卡片是桌面上轻量信息展示/交互，由 FormExtensionAbility（无界面扩展能力）提供数据、用 FormBindingData 更新、ArkUI 描述卡片 UI。步骤：声明 FormExtensionAbility 与 form_config、实现 onCreate/onUpdate、用 formProvider 更新卡片、卡片布局用 @Entry @Component 且受限（仅部分组件）。支持定时/周期更新、点击事件跳转 Ability。适合天气/日程/快捷操作。注意卡片有内存与刷新频率限制、渲染用卡片专用 API，不能跑完整应用逻辑。"
+  },
+  {
+    "category": "harmony",
+    "title": "调试与日志 HiLog",
+    "summary": "HiLog 分级打点，DevEco 看日志。",
+    "content": "HarmonyOS 应用如何打日志与调试？",
+    "answer": "用 @ohos.hilog 的 hilog.info/warn/error（带 domain/tag/格式化），在 DevEco 的 Log 面板或 hdc shell hilog 查看。domain 是领域号、tag 分类、%{public}s 控制是否脱敏（private 不显示内容，防敏感泄露）。调试：断点、预览器实时预览、布局边界检查、DevEco Profiler 看性能、hdc 命令行装包/截屏/发shell。注意：发布版降低日志级别、避免打印敏感信息（用 %{private}）；大量日志影响性能。"
+  },
+  {
+    "category": "harmony",
+    "title": "包大小与应用优化",
+    "summary": "按需 HAP、资源压缩、HSP 共享。",
+    "content": "如何减小 HarmonyOS 应用体积？",
+    "answer": "手段：拆多 HAP（feature 按需下载，减小首包）、用 HSP 共享公共代码/资源（多模块复用一份）、资源限定词只留必要语言/密度、压缩图片（用合适格式/尺寸、矢量 SVG）、移除未用依赖与 so、开启编译器优化（混淆/压缩）、避免重复资源。分析用 DevEco 的包分析。注意：保持必要语言与设备资源、so 按 ABI 裁剪（如只 arm64）。体积影响下载转化与更新体验。"
+  },
+  {
+    "category": "harmony",
+    "title": "ArkTS 装饰器总览",
+    "summary": "状态/组件/入口/存储多类装饰器。",
+    "content": "ArkUI 常用的装饰器有哪些？各自作用？",
+    "answer": "组件相关：@Component（自定义组件）、@Entry（页面入口）、@CustomDialog（弹窗）、@Builder（轻量 UI 片段/复用）、@Styles（样式复用）、@Extend（扩展原生组件样式）。状态：@State、@Prop、@Link、@Provide/@Consume、@Observed/@ObjectLink、@StorageLink/@StorageProp、@LocalStorageLink、@Watch（监听变化）。这些装饰器共同构成声明式状态驱动体系，决定哪些变量变化触发哪些范围重绘。掌握它们是写好 ArkUI 的核心。"
+  },
+    {
+    "category": "harmony",
+    "title": "Watch 装饰器",
+    "summary": "监听状态变化，触发副作用。",
+    "content": "@Watch 有什么用？和直接在事件里更新有何不同？",
+    "answer": "@Watch('onChange') 修饰状态变量，当其变化（赋值）时自动调用指定回调（如 onBpChange），适合在其变化后做派生计算、请求、联动 UI，无需在每个赋值点手写。区别于事件处理：@Watch 紧盯变量本身、集中响应，避免散落多处更新。注意：@Watch 在赋值后同步触发、回调里再改被观察变量可能递归（小心循环）；与 @State/@Prop/@Link/@ObjectLink 等状态装饰器配合使用。适合表单联动、搜索输入触发查询（配合防抖）。"
+  },
+  {
+    "category": "harmony",
+    "title": "滑动返回与导航栏",
+    "summary": "系统手势返回，Navigation 接管。",
+    "content": "HarmonyOS 页面返回与导航栏如何处理？",
+    "answer": "系统提供手势返回（从屏幕左缘右滑）与导航栏返回键，由 Ability/Navigation 栈管理。用 Navigation 时 NavPathStack 自动处理返回栈；router 用 router.back()。自定义标题栏/返回：Navigation 的 NavDestination 配 title/backButton 或隐藏系统栏自绘。注意：onBackPress 可拦截返回（如未保存提示）；沉浸式导航需处理安全区；多设备返回手势一致。复杂应用统一用 Navigation 管理栈，避免 router 与 Navigation 混用导致栈混乱。"
+  },
+  {
+    "category": "harmony",
+    "title": "AbilityStage 与环境",
+    "summary": "模块级生命周期，Ability 创建前。",
+    "content": "AbilityStage 是什么？何时用它？",
+    "answer": "AbilityStage 是 HAP 中 Ability 的运行时容器与阶段，在任意 UIAbility 创建前初始化，持有一个模块级的上下文环境。回调 onCreate 可做模块级初始化（如全局配置、加载插件、注册），onAcceptWant 可决定复用哪个 Ability 实例（多实例场景）。一个 HAP 一个 AbilityStage。适合放需要在所有 Ability 之前准备的逻辑。区别于 UIAbility（单个能力生命周期），它在更外层、更早、更全局。注意不要在里面做重活拖慢启动。"
+  },
+  {
+    "category": "harmony",
+    "title": "多端部署（一次开发多端部署）",
+    "summary": "自适应布局+能力抽象，一码多端。",
+    "content": "HarmonyOS 的“一次开发，多端部署“靠什么实现？",
+    "answer": "通过：1) 声明式 ArkUI+响应式布局（栅格/断点/资源限定词）自动适配不同屏；2) 把设备能力差异抽象（媒体查询、窗口/折叠状态监听）按设备呈现不同结构；3) 代码按 deviceTypes 条件化、复用核心逻辑；4) ArkUI-X 进一步覆盖 Android/iOS。目标：一套工程/大部分代码跑手机、平板、智慧屏、车机等。注意：不是忽略差异，而是用统一框架表达差异，把“写死“换成“随设备适配“，减少分支与重复。"
+  }
+]

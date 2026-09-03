@@ -1,0 +1,19 @@
+*.iml
+.idea/
+.kotlin/
+.gradle/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+.DS_Store
+
+# iOS
+iosApp/iosApp.xcworkspace/
+iosApp/iosApp.xcodeproj/xcuserdata/
+iosApp/iosApp.xcodeproj/project.xcworkspace/
+
+# Desktop build outputs
+desktopApp/build/
+*.jar
