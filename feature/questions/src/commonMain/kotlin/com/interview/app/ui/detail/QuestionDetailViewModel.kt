@@ -1,0 +1,175 @@
+package com.interview.app.ui.detail
+
+import com.interview.app.core.mvi.MviViewModel
+import com.interview.app.core.mvi.UiEffect
+import com.interview.app.core.mvi.UiIntent
+import com.interview.app.core.mvi.UiState
+import com.interview.app.domain.Category
+import com.interview.app.domain.Question
+import com.interview.app.domain.repository.QuestionRepository
+import com.interview.app.domain.usecase.DeleteQuestionUseCase
+import com.interview.app.domain.usecase.SaveQuestionUseCase
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+
+/**
+ * 详情页状态。
+ *
+ * [base] 是数据库里打开的那一行；[counterpart] 是 pairKey 配对的另一种语言版本；
+ * [viewLang] 非 null 且不同于 base.lang 时，页面展示 counterpart（中英对照切换）。
+ * [draft] 是编辑模式的草稿，只在编辑态被 [QuestionDetailIntent.UpdateDraft] 修改。
+ */
+data class QuestionDetailUiState(
+    val isNew: Boolean = false,
+    val base: Question? = null,
+    val counterpart: Question? = null,
+    val viewLang: String? = null,
+    val isEditing: Boolean = false,
+    val draft: Question? = null,
+) : UiState {
+
+    /** 当前实际展示的题目（查看语言切换后的结果） */
+    val shown: Question?
+        get() = if (viewLang != null && viewLang != base?.lang) (counterpart ?: base) else base
+
+    /** 是否显示「中文 | English」对照切换（编辑模式不显示，避免草稿被切走） */
+    val canSwitchLanguage: Boolean
+        get() = !isEditing && !isNew && counterpart != null
+}
+
+/** 详情页意图 */
+sealed interface QuestionDetailIntent : UiIntent {
+    /** 进入编辑模式（草稿取当前展示内容） */
+    data object StartEdit : QuestionDetailIntent
+
+    /** 编辑草稿；null 字段表示不修改 */
+    data class UpdateDraft(
+        val title: String? = null,
+        val summary: String? = null,
+        val content: String? = null,
+        val answer: String? = null,
+    ) : QuestionDetailIntent
+
+    /** 保存草稿（新建走 insert，编辑走 update） */
+    data object Save : QuestionDetailIntent
+
+    /** 确认删除（删除成功后发 [QuestionDetailEffect.Deleted]） */
+    data object ConfirmDelete : QuestionDetailIntent
+
+    /** 切换查看语言（zh / en） */
+    data class SwitchLanguage(val lang: String) : QuestionDetailIntent
+}
+
+/** 详情页一次性副作用 */
+sealed interface QuestionDetailEffect : UiEffect {
+    /** 题目已删除，页面应返回上一页 */
+    data object Deleted : QuestionDetailEffect
+}
+
+/**
+ * 题目详情页的 MVI 状态机：数据库观察、编辑草稿、保存 / 删除全部收敛在此，
+ * Screen 只负责把 State 渲染出来、把用户动作 dispatch 进来。
+ */
+class QuestionDetailViewModel(
+    private val repo: QuestionRepository,
+    private val saveQuestion: SaveQuestionUseCase,
+    private val deleteQuestion: DeleteQuestionUseCase,
+    questionId: Long,
+    category: Category,
+) : MviViewModel<QuestionDetailUiState, QuestionDetailIntent, QuestionDetailEffect>(
+    initialState = QuestionDetailUiState(
+        isNew = questionId < 0L,
+        isEditing = questionId < 0L, // 新建题直接进编辑模式
+    ),
+) {
+
+    init {
+        if (questionId < 0L) {
+            // 新建：空壳题目（id 由数据库生成）
+            setState { copy(base = Question.empty(category), draft = Question.empty(category)) }
+        } else {
+            viewModelScope.launch {
+                repo.observe(questionId).collect { base ->
+                    setState {
+                        copy(
+                            base = base,
+                            // 非编辑态跟随数据库；编辑态保护用户草稿
+                            draft = if (!isEditing) base else draft,
+                        )
+                    }
+                }
+            }
+            viewModelScope.launch {
+                observeCounterpart(questionId).collect { counterpart ->
+                    setState { copy(counterpart = counterpart) }
+                }
+            }
+        }
+    }
+
+    /** 中英对照流：按 base 的 pairKey / lang 联动切换查询 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observeCounterpart(questionId: Long): Flow<Question?> =
+        repo.observe(questionId).flatMapLatest { base ->
+            val pairKey = base?.pairKey.orEmpty()
+            val otherLang = when (base?.lang) {
+                "zh" -> "en"
+                "en" -> "zh"
+                else -> null // 自建题（lang=''）没有配对
+            }
+            if (pairKey.isNotBlank() && otherLang != null) {
+                repo.observeByPairKey(pairKey, otherLang)
+            } else {
+                flowOf(null)
+            }
+        }
+
+    override suspend fun handleIntent(intent: QuestionDetailIntent) {
+        when (intent) {
+            QuestionDetailIntent.StartEdit -> {
+                setState { copy(isEditing = true, draft = shown ?: base) }
+            }
+
+            is QuestionDetailIntent.UpdateDraft -> setState {
+                val d = draft ?: return@setState this
+                copy(
+                    draft = d.copy(
+                        title = intent.title ?: d.title,
+                        summary = intent.summary ?: d.summary,
+                        content = intent.content ?: d.content,
+                        answer = intent.answer ?: d.answer,
+                    ),
+                )
+            }
+
+            QuestionDetailIntent.Save -> {
+                val d = currentState.draft ?: return
+                val wasNew = currentState.isNew
+                saveQuestion(d)
+                setState {
+                    copy(
+                        isEditing = false,
+                        draft = d,
+                        // 新建保存后把它当作 base 展示（id 已生成）
+                        base = if (wasNew) d else base,
+                        isNew = false,
+                    )
+                }
+            }
+
+            QuestionDetailIntent.ConfirmDelete -> {
+                val base = currentState.base ?: return
+                deleteQuestion(base)
+                sendEffect(QuestionDetailEffect.Deleted)
+            }
+
+            is QuestionDetailIntent.SwitchLanguage -> {
+                setState { copy(viewLang = intent.lang) }
+            }
+        }
+    }
+}

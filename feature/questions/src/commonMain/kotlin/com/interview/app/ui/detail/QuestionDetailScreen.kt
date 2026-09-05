@@ -1,0 +1,310 @@
+package com.interview.app.ui.detail
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.interview.app.domain.Category
+import com.interview.app.domain.Question
+import com.interview.app.domain.repository.QuestionRepository
+import com.interview.app.domain.usecase.DeleteQuestionUseCase
+import com.interview.app.domain.usecase.SaveQuestionUseCase
+import org.koin.compose.koinInject
+import com.interview.app.i18n.LocalStrings
+import com.interview.app.ui.components.AppIcons
+import com.interview.app.ui.components.MarkdownText
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuestionDetailScreen(
+    questionId: Long,
+    category: Category,
+    onBack: () -> Unit,
+) {
+    // 依赖从 Koin 解析；VM 生命周期仍由 remember 管（页面级状态机）
+    val repo = koinInject<QuestionRepository>()
+    val save = koinInject<SaveQuestionUseCase>()
+    val delete = koinInject<DeleteQuestionUseCase>()
+    val s = LocalStrings.current
+    val vm = remember(questionId) {
+        QuestionDetailViewModel(repo, save, delete, questionId, category)
+    }
+    val state by vm.state.collectAsState()
+
+    // 删除成功 → 返回上一页（一次性副作用）
+    LaunchedEffect(Unit) {
+        vm.effect.collect { effect ->
+            if (effect == QuestionDetailEffect.Deleted) onBack()
+        }
+    }
+
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    val isNew = state.isNew
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        if (isNew) s.newQuestion else (state.shown?.title ?: s.questionFallback),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(AppIcons.ArrowBack, contentDescription = s.back)
+                    }
+                },
+                actions = {
+                    if (state.isEditing) {
+                        IconButton(onClick = { vm.dispatch(QuestionDetailIntent.Save) }) {
+                            Icon(AppIcons.Check, contentDescription = s.save)
+                        }
+                    } else if (!isNew) {
+                        IconButton(onClick = { vm.dispatch(QuestionDetailIntent.StartEdit) }) {
+                            Icon(AppIcons.Edit, contentDescription = s.edit)
+                        }
+                        IconButton(onClick = { showDeleteConfirm = true }) {
+                            Icon(AppIcons.Delete, contentDescription = s.delete)
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            // 查看模式且有配对时显示「中文 | English」对照切换
+            if (state.canSwitchLanguage) {
+                LanguageTabs(
+                    selected = state.shown?.lang ?: state.base?.lang ?: "",
+                    onSelect = { vm.dispatch(QuestionDetailIntent.SwitchLanguage(it)) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            if (state.isEditing) {
+                EditContent(
+                    draft = state.draft,
+                    onTitleChange = { vm.dispatch(QuestionDetailIntent.UpdateDraft(title = it)) },
+                    onSummaryChange = { vm.dispatch(QuestionDetailIntent.UpdateDraft(summary = it)) },
+                    onContentChange = { vm.dispatch(QuestionDetailIntent.UpdateDraft(content = it)) },
+                    onAnswerChange = { vm.dispatch(QuestionDetailIntent.UpdateDraft(answer = it)) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                ViewContent(question = state.shown, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    if (showDeleteConfirm) {
+        val hasPair = state.base?.pairKey?.isNotBlank() == true
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(s.deleteTitle) },
+            text = { Text(if (hasPair) s.deletePairMessage else s.deleteMessage) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    vm.dispatch(QuestionDetailIntent.ConfirmDelete)
+                }) { Text(s.delete, color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(s.cancel) }
+            },
+        )
+    }
+}
+
+/** 中英对照切换 Tab：两个等宽药丸按钮，选中态填充主色 */
+@Composable
+private fun LanguageTabs(
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalStrings.current
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf("zh" to s.langZh, "en" to s.langEn).forEach { (code, label) ->
+            val isSelected = code == selected
+            val borderColor =
+                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(
+                        if (isSelected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.background,
+                    )
+                    .border(1.dp, borderColor, RoundedCornerShape(20.dp))
+                    .clickable { onSelect(code) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    textAlign = TextAlign.Center,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewContent(question: Question?, modifier: Modifier) {
+    val s = LocalStrings.current
+    val scroll = rememberScrollState()
+    Column(
+        modifier = modifier
+            .verticalScroll(scroll)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (question == null) {
+            Text(s.notFound)
+            return
+        }
+        Text(
+            text = question.title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        if (question.summary.isNotBlank()) {
+            Text(
+                text = question.summary,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Section(label = s.sectionQuestion, text = question.content)
+        Section(label = s.sectionAnswer, text = question.answer)
+    }
+}
+
+@Composable
+private fun Section(label: String, text: String) {
+    // 扁平分区：描边卡片 + 顶部标签行
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+            // 富文本渲染：标题/列表/代码块/行内代码/粗体等，纯文本也能正常显示
+            MarkdownText(text = text)
+        }
+    }
+}
+
+@Composable
+private fun EditContent(
+    draft: Question?,
+    onTitleChange: (String) -> Unit,
+    onSummaryChange: (String) -> Unit,
+    onContentChange: (String) -> Unit,
+    onAnswerChange: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val s = LocalStrings.current
+    val scroll = rememberScrollState()
+    Column(
+        modifier = modifier
+            .verticalScroll(scroll)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        OutlinedTextField(
+            value = draft?.title ?: "",
+            onValueChange = onTitleChange,
+            label = { Text(s.fieldTitle) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+        )
+        OutlinedTextField(
+            value = draft?.summary ?: "",
+            onValueChange = onSummaryChange,
+            label = { Text(s.fieldSummary) },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+            shape = RoundedCornerShape(12.dp),
+        )
+        OutlinedTextField(
+            value = draft?.content ?: "",
+            onValueChange = onContentChange,
+            label = { Text(s.fieldContent) },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 4,
+            shape = RoundedCornerShape(12.dp),
+        )
+        OutlinedTextField(
+            value = draft?.answer ?: "",
+            onValueChange = onAnswerChange,
+            label = { Text(s.fieldAnswer) },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 6,
+            shape = RoundedCornerShape(12.dp),
+        )
+    }
+}

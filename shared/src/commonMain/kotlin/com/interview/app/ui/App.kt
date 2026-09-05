@@ -22,14 +22,18 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.interview.app.data.QuestionRepository
-import com.interview.app.data.chat.ChatRepository
-import com.interview.app.data.chat.ChatSettingsStore
+import com.interview.app.domain.repository.ChatEngine
+import com.interview.app.domain.repository.ChatRepository
+import com.interview.app.domain.repository.ChatSettingsStore
 import com.interview.app.data.seedIfNeeded
 import com.interview.app.domain.Category
+import com.interview.app.domain.repository.ModelDownloader
+import com.interview.app.domain.repository.OnDeviceModelController
+import com.interview.app.domain.usecase.SaveChatToBankUseCase
 import com.interview.app.i18n.LocalStrings
 import com.interview.app.i18n.ProvideStrings
 import org.koin.compose.koinInject
+import org.koin.core.qualifier.named
 import com.interview.app.ui.chat.ChatScreen
 import com.interview.app.ui.chat.ChatViewModel
 import com.interview.app.ui.components.AppIcons
@@ -72,12 +76,26 @@ fun App() {
             val s = LocalStrings.current
 
             // 对话页 / 设置页共享同一个 ChatViewModel（端侧模型加载状态跨页一致）。
-            // 依赖从 Koin 解析；VM 本身仍用根部 remember——跨 Tab 共享语义由它保证
+            // 依赖全部以接口形式从 Koin 解析（引擎用 named 限定远程/端侧）；
+            // koinInject 是 @Composable 函数，必须先在组合作用域解析，再进 remember 缓存 VM。
+            // VM 本身仍用根部 remember——跨 Tab 共享语义由它保证
             val chatRepo = koinInject<ChatRepository>()
             val settingsStore = koinInject<ChatSettingsStore>()
-            val questionRepo = koinInject<QuestionRepository>()
-            val chatVm = remember {
-                ChatViewModel(chatRepo, settingsStore, questionRepo)
+            val saveToBankUseCase = koinInject<SaveChatToBankUseCase>()
+            val remoteEngine = koinInject<ChatEngine>(named("remote"))
+            val onDeviceEngine = koinInject<ChatEngine>(named("on_device"))
+            val onDeviceController = koinInject<OnDeviceModelController>()
+            val downloader = koinInject<ModelDownloader>()
+            val chatVm = remember(chatRepo, settingsStore, saveToBankUseCase, remoteEngine, onDeviceEngine, onDeviceController, downloader) {
+                ChatViewModel(
+                    chatRepo = chatRepo,
+                    settingsStore = settingsStore,
+                    saveToBankUseCase = saveToBankUseCase,
+                    remoteEngine = remoteEngine,
+                    onDeviceEngine = onDeviceEngine,
+                    onDeviceController = onDeviceController,
+                    downloader = downloader,
+                )
             }
 
             // 启动时导入内置题库（中英文都会导入；已有数据则增量补录新题）
