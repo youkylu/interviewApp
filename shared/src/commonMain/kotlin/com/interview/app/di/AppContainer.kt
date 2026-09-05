@@ -1,6 +1,7 @@
 package com.interview.app.di
 
 import com.interview.app.data.QuestionRepository
+import com.interview.app.data.chat.ChatRepository
 import com.interview.app.data.db.AppDatabase
 import com.interview.app.data.db.buildDatabase
 import com.interview.app.data.db.getDatabaseBuilder
@@ -14,12 +15,14 @@ import com.interview.app.data.db.getDatabaseBuilder
 object AppContainer {
     private var database: AppDatabase? = null
     private var repository: QuestionRepository? = null
+    private var chatRepository: ChatRepository? = null
 
     fun init() {
         if (database == null) {
             val db = buildDatabase(getDatabaseBuilder())
             database = db
             repository = QuestionRepository(db)
+            chatRepository = ChatRepository(db.chatMessageDao())
         }
     }
 
@@ -28,4 +31,7 @@ object AppContainer {
 
     fun repository(): QuestionRepository =
         checkNotNull(repository) { "AppContainer.init() 尚未调用，请在 App 启动时先初始化" }
+
+    fun chatRepository(): ChatRepository =
+        checkNotNull(chatRepository) { "AppContainer.init() 尚未调用，请在 App 启动时先初始化" }
 }

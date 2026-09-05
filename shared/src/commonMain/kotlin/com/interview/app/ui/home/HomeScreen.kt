@@ -1,25 +1,33 @@
 package com.interview.app.ui.home
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,52 +36,126 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.interview.app.data.loadAllSeedQuestions
 import com.interview.app.di.AppContainer
 import com.interview.app.domain.Category
+import com.interview.app.i18n.AppLanguage
+import com.interview.app.i18n.LocalLanguage
+import com.interview.app.i18n.LocalStrings
+import com.interview.app.ui.components.AppIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+private data class CategoryStyle(
+    val color: Color,
+    val icon: ImageVector,
+    val subtitleZh: String,
+    val subtitleEn: String,
+)
+
+private fun styleOf(category: Category): CategoryStyle = when (category) {
+    Category.FRONTEND -> CategoryStyle(
+        Color(0xFF3B82F6), AppIcons.Code,
+        "Web / HTML / CSS / JS", "Web / HTML / CSS / JS",
+    )
+    Category.ANDROID -> CategoryStyle(
+        Color(0xFF22C55E), AppIcons.AndroidRobot,
+        "Jetpack / Compose / KMP", "Jetpack / Compose / KMP",
+    )
+    Category.IOS -> CategoryStyle(
+        Color(0xFF64748B), AppIcons.Smartphone,
+        "SwiftUI / UIKit / Swift", "SwiftUI / UIKit / Swift",
+    )
+    Category.HARMONY -> CategoryStyle(
+        Color(0xFF14B8A6), AppIcons.Chip,
+        "ArkTS / Stage / 分布式", "ArkTS / Stage / Distributed",
+    )
+    Category.SYSTEM_DESIGN -> CategoryStyle(
+        Color(0xFFF59E0B), AppIcons.Hub,
+        "架构 / 缓存 / 分布式", "Architecture / Caching / Distributed",
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onCategoryClick: (Category) -> Unit) {
+fun HomeScreen(
+    onCategoryClick: (Category) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
+) {
+    val s = LocalStrings.current
+    val language = LocalLanguage.current
     val scope = rememberCoroutineScope()
     var showRestore by remember { mutableStateOf(false) }
+    var showLanguageMenu by remember { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("面试题库") },
-                actions = {
-                    TextButton(onClick = { showRestore = true }) { Text("恢复题库") }
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        s.appTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 },
+                actions = {
+                    TextButton(onClick = { showRestore = true }) {
+                        Icon(
+                            AppIcons.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(" ${s.restoreBank}", style = MaterialTheme.typography.labelLarge)
+                    }
+                    LanguageMenuButton(
+                        expanded = showLanguageMenu,
+                        onExpandChange = { showLanguageMenu = it },
+                        onLanguageChange = onLanguageChange,
+                    )
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
             )
         },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
+                .padding(padding),
         ) {
             Text(
-                text = "选择一个方向开始练习",
-                style = MaterialTheme.typography.titleMedium,
+                text = s.pickTopic,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 16.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             )
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                items(Category.all) { category ->
-                    CategoryCard(category = category, onClick = { onCategoryClick(category) })
+                // 前 4 个分类两列排布，系统设计作为整行卡片（避免奇数个留空格）
+                items(Category.all.filterNot { it == Category.SYSTEM_DESIGN }) { category ->
+                    CategoryCard(
+                        category = category,
+                        isEnglish = language == AppLanguage.EN,
+                        onClick = { onCategoryClick(category) },
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    CategoryCard(
+                        category = Category.SYSTEM_DESIGN,
+                        isEnglish = language == AppLanguage.EN,
+                        wide = true,
+                        onClick = { onCategoryClick(Category.SYSTEM_DESIGN) },
+                    )
                 }
             }
         }
@@ -82,47 +164,142 @@ fun HomeScreen(onCategoryClick: (Category) -> Unit) {
     if (showRestore) {
         AlertDialog(
             onDismissRequest = { showRestore = false },
-            title = { Text("恢复内置题库") },
-            text = { Text("将删除所有内置题目并重新导入（你新增的题目不受影响）。确定继续？") },
+            title = { Text(s.restoreTitle) },
+            text = { Text(s.restoreMessage) },
             confirmButton = {
                 TextButton(onClick = {
                     showRestore = false
                     scope.launch(Dispatchers.IO) {
                         AppContainer.repository().restoreBuiltIn(loadAllSeedQuestions())
                     }
-                }) { Text("恢复") }
+                }) { Text(s.restoreConfirm) }
             },
             dismissButton = {
-                TextButton(onClick = { showRestore = false }) { Text("取消") }
+                TextButton(onClick = { showRestore = false }) { Text(s.cancel) }
             },
         )
     }
 }
 
+/** 顶栏的语言切换入口：跟随系统 / 中文 / English */
 @Composable
-private fun CategoryCard(category: Category, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(text = category.emoji, fontSize = 48.sp)
-            Text(
-                text = category.displayName,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
+private fun LanguageMenuButton(
+    expanded: Boolean,
+    onExpandChange: (Boolean) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
+) {
+    val s = LocalStrings.current
+    Box {
+        IconButton(onClick = { onExpandChange(true) }) {
+            Icon(
+                AppIcons.Translate,
+                contentDescription = s.languageTitle,
+                modifier = Modifier.size(20.dp),
             )
         }
+        DropdownMenu(expanded = expanded, onDismissRequest = { onExpandChange(false) }) {
+            AppLanguage.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = when (option) {
+                                AppLanguage.SYSTEM -> s.langSystem
+                                AppLanguage.ZH -> s.langZh
+                                AppLanguage.EN -> s.langEn
+                            },
+                            fontWeight = if (option == s.selection) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        onExpandChange(false)
+                        onLanguageChange(option)
+                    },
+                    trailingIcon = if (option == s.selection) {
+                        { Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryCard(
+    category: Category,
+    isEnglish: Boolean,
+    onClick: () -> Unit,
+    wide: Boolean = false,
+) {
+    val style = styleOf(category)
+    // 扁平风格：描边卡片 + 浅色底图标容器，无阴影
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        onClick = onClick,
+    ) {
+        // 整行卡片用横向布局（图表在左、文字在右），普通卡片用纵向布局
+        if (wide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                CategoryIcon(style = style, category = category, isEnglish = isEnglish)
+                CategoryTexts(category = category, style = style, isEnglish = isEnglish)
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                CategoryIcon(style = style, category = category, isEnglish = isEnglish)
+                CategoryTexts(category = category, style = style, isEnglish = isEnglish)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryIcon(style: CategoryStyle, category: Category, isEnglish: Boolean) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .background(
+                color = style.color.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(12.dp),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = style.icon,
+            contentDescription = if (isEnglish) category.displayNameEn else category.displayName,
+            tint = style.color,
+            modifier = Modifier.size(26.dp),
+        )
+    }
+}
+
+@Composable
+private fun CategoryTexts(category: Category, style: CategoryStyle, isEnglish: Boolean) {
+    Column {
+        Text(
+            text = if (isEnglish) category.displayNameEn else category.displayName,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = if (isEnglish) style.subtitleEn else style.subtitleZh,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }

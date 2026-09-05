@@ -1,0 +1,1338 @@
+[
+  {
+    "category": "android",
+    "title": "Activity Lifecycle",
+    "summary": "onCreate→onStart→onResume→onPause→onStop→onDestroy, plus onRestart.",
+    "content": "State the complete order of Activity lifecycle callbacks, and explain the difference between onPause and onStop along with best practices.",
+    "answer": "Order: onCreate (created; set layout, initialize) → onStart (visible) → onResume (interactive, foreground) → onPause (lost focus, e.g. navigating to another Activity; save lightweight state and stop animations here) → onStop (no longer visible) → onDestroy (destroyed; release resources) → onRestart (restart after stop). onPause must be fast because it delays the new Activity from starting; heavy work belongs in onStop. A configuration change recreates the Activity, going through onDestroy → onCreate.",
+    "key": "android-001"
+  },
+  {
+    "category": "android",
+    "title": "Fragment Lifecycle and Its Relationship with Activity",
+    "summary": "Fragment adds onAttach/onCreateView/onDestroyView and follows the host lifecycle.",
+    "content": "What lifecycle callbacks are unique to Fragments? How does the Fragment lifecycle interact with its host Activity?",
+    "answer": "Fragment-specific callbacks: onAttach (bound to Activity), onCreateView (build the view), onActivityCreated (deprecated; use onViewCreated), onDestroyView (view destroyed but the Fragment instance remains; null out ViewBinding here to prevent leaks). The Fragment lifecycle is attached to the host: when the Activity pauses, all of its Fragments pause too. Note that a Fragment instance may be retained in the background (setRetainInstance), but its view will be rebuilt, so UI references must be cleared in onDestroyView.",
+    "key": "android-002"
+  },
+  {
+    "category": "android",
+    "title": "ViewModel Purpose and Lifecycle",
+    "summary": "Data survives configuration changes such as rotation; tied to ViewModelStoreOwner.",
+    "content": "What problem does ViewModel solve? Why does data survive a screen rotation?",
+    "answer": "ViewModel holds UI-related data in a lifecycle-aware way so it is not destroyed on configuration changes (rotation), avoiding data loss from recreation and leaks or crashes caused by async callbacks holding stale views. How it works: the ViewModel lives in the Activity's ViewModelStore, and on recreation the system reuses the same store. However, if the process is killed (low memory), the ViewModel is lost, so critical fields must be persisted with SavedStateHandle or onSaveInstanceState.",
+    "key": "android-003"
+  },
+  {
+    "category": "android",
+    "title": "LiveData vs StateFlow",
+    "summary": "LiveData is lifecycle-aware and sticky; StateFlow needs a coroutine scope and works with cold flows.",
+    "content": "What scenarios suit LiveData and StateFlow respectively? Why do new projects prefer Flow?",
+    "answer": "LiveData: lifecycle-aware, only notifies active observers, sticky (new subscribers get the latest value), integrates well with DataBinding, but can only call setValue on the main thread. StateFlow: native to Kotlin coroutines, works on any dispatcher, supports Flow operators (map/filter/debounce) for transformation, and is strongly typed, but requires lifecycle.repeatOnLifecycle when collecting to avoid wasted work in the background. New projects should standardize on StateFlow/SharedFlow for the async paradigm and collect in the UI layer with repeatOnLifecycle.",
+    "key": "android-004"
+  },
+  {
+    "category": "android",
+    "title": "Coroutine Basics",
+    "summary": "Lightweight threads, suspend without blocking, structured concurrency.",
+    "content": "What is a Kotlin coroutine? How does a suspend function avoid blocking the thread?",
+    "answer": "A coroutine is a lightweight, suspendable unit of concurrency implemented by the Kotlin compiler as a state machine, with far less overhead than a thread. When a suspend function hits a suspension point (delay, IO, etc.), it pauses and yields the thread to other work, then resumes on the specified dispatcher after completion without blocking the underlying thread. Structured concurrency: coroutines are managed by a CoroutineScope; when the scope is cancelled, all child coroutines are cancelled too, preventing leaks. Common dispatchers: Main/IO/Default.",
+    "key": "android-005"
+  },
+  {
+    "category": "android",
+    "title": "Dispatchers and Thread Pools",
+    "summary": "Main for the UI thread, IO for disk/network, Default for CPU-bound work.",
+    "content": "What threads do Dispatchers.Main/IO/Default run on? What happens if you use the wrong one?",
+    "answer": "Main: the Android main thread (UI), used to update views. IO: a shared thread pool (64 threads) for blocking file, network, and database IO. Default: CPU-intensive computation (threads sized to core count). Rules: never do blocking or long-running work on the main thread (causes ANR), and do not run heavy CPU computation on IO. Switch with withContext(Dispatchers.IO). The suspend functions of Room/Retrofit already switch to the appropriate thread, so callers can usually just collect on Main.",
+    "key": "android-006"
+  },
+  {
+    "category": "android",
+    "title": "viewModelScope and lifecycleScope",
+    "summary": "Cancelled automatically with the lifecycle, preventing coroutine leaks.",
+    "content": "How do viewModelScope and lifecycleScope differ? Why use them instead of GlobalScope?",
+    "answer": "GlobalScope is never cancelled and easily leaks. viewModelScope is bound to the ViewModel (cancelled onCleared) and is the right place to launch requests related to screen data. lifecycleScope is bound to the Lifecycle (cancelled when destroyed) and suits coroutines launched inside an Activity/Fragment; combined with repeatOnLifecycle(STARTED), Flow collection only runs while the UI is active and suspends when invisible, saving resources and preventing crashes.",
+    "key": "android-007"
+  },
+  {
+    "category": "android",
+    "title": "Jetpack Compose Recomposition",
+    "summary": "State changes trigger redraws; stability and immutability are key.",
+    "content": "What is recomposition in Compose? How do you avoid unnecessary recompositions?",
+    "answer": "When observable state changes, Compose re-executes the composable functions that read that state (recomposition). Optimizations: push state down to the smallest possible scope (cache with remember, move mutable state into the child component that uses it), use immutable and @Stable parameter types, avoid creating large objects during composition, wrap derived values with derivedStateOf, keep keys stable, and pass lambdas instead of function references to prevent equality failures. Recomposition should be idempotent and side-effect free (put side effects in LaunchedEffect and similar APIs).",
+    "key": "android-008"
+  },
+  {
+    "category": "android",
+    "title": "Compose State Hoisting",
+    "summary": "Lift mutable state up; children only receive values and callbacks, making them testable and reusable.",
+    "content": "What is state hoisting? Why is unidirectional data flow recommended?",
+    "answer": "State hoisting means moving mutable state up to the caller: the child composable receives the value as a parameter and exposes event callbacks, becoming stateless. Benefits: single source of truth, reusability, easy testing, and preview-friendliness. Combined with unidirectional data flow (events up, state down): UI emits an event → ViewModel handles it → new state flows out → UI renders. Typical signature: fun Counter(count: Int, onIncrement: () -> Unit).",
+    "key": "android-009"
+  },
+  {
+    "category": "android",
+    "title": "Compose Side-Effect APIs",
+    "summary": "LaunchedEffect/DisposableEffect/rememberCoroutineScope handle side-effecting logic.",
+    "content": "Which Compose APIs are used to run side effects? What is each one's lifecycle?",
+    "answer": "LaunchedEffect(key): launches a coroutine on entering composition, cancelled when the key changes or the composable leaves composition; good for one-shot requests/navigation. DisposableEffect: builds a resource on entry and cleans it up on exit (e.g. registering/unregistering listeners). rememberCoroutineScope: obtains a scope inside callbacks to launch coroutines (e.g. on button click). rememberUpdatedState: captures the latest value inside a long-lived effect. SideEffect: runs after every successful recomposition to sync with non-Compose code. Avoid writing side-effecting logic directly in the composable body (it would repeat on every recomposition).",
+    "key": "android-010"
+  },
+  {
+    "category": "android",
+    "title": "ViewBinding vs DataBinding",
+    "summary": "ViewBinding gives type-safe view access; DataBinding supports layout expressions.",
+    "content": "What is the difference between ViewBinding and DataBinding? Why is ViewBinding recommended?",
+    "answer": "ViewBinding generates a binding class for each layout, providing type-safe, null-safe view references without findViewById, with fast builds and no runtime overhead. DataBinding adds expression binding in layouts (@{}), two-way binding, and BindingAdapter, but increases build time and makes debugging hard when logic lives in XML. For most cases ViewBinding is enough; MVVM data binding can be done with StateFlow + repeatOnLifecycle, with no need for DataBinding.",
+    "key": "android-011"
+  },
+  {
+    "category": "android",
+    "title": "RecyclerView Recycling Mechanism",
+    "summary": "ViewHolder recycling; onBind should only set position-specific data.",
+    "content": "How does RecyclerView keep long lists performant? What should you watch out for inside onBindViewHolder?",
+    "answer": "RecyclerView reuses item views through ViewHolders and only recycles off-screen items, avoiding repeated inflation. Key points: onBindViewHolder should only set position-specific data — no heavy work or object creation; use DiffUtil (with ListAdapter/AsyncListDiffer) to compute minimal changes instead of a full notifyDataSetChanged; use multiple ViewTypes for complex lists. Do not load large images inside onBind during fast scrolls (let Glide handle it).",
+    "key": "android-012"
+  },
+  {
+    "category": "android",
+    "title": "Common Causes of Memory Leaks",
+    "summary": "Long-lived objects holding short-lived references, unregistered listeners, statics/singletons.",
+    "content": "Which Android patterns commonly cause memory leaks, and how do you diagnose them?",
+    "answer": "Common causes: an Activity held by a static variable or singleton; non-static inner classes (Handler/Thread/AsyncTask) implicitly holding the outer Activity; unregistered broadcast receivers/EventBus/listeners; unclosed Cursors/Bitmaps; Context misuse (passing an Activity Context to a long-lived object — use the Application context instead). Diagnosis: LeakCanary for automatic detection, Android Studio Profiler for memory and reference chains, MAT for analyzing hprof dumps. Use weak references or lifecycle-aware components to unbind promptly.",
+    "key": "android-013"
+  },
+  {
+    "category": "android",
+    "title": "Handler, Looper, MessageQueue",
+    "summary": "Per-thread message loop; the main thread has a Looper by default.",
+    "content": "How does the Android message mechanism work? Can a background thread use a Handler directly?",
+    "answer": "Each thread can have a single Looper (created by prepare, polled by loop); the Looper owns a MessageQueue. Handlers enqueue Messages/Runnables, and loop dequeues them and dispatches to the corresponding Handler's handleMessage, which runs on the Looper's thread. The main thread (ActivityThread) is prepared and looping by default. A background thread must call Looper.prepare() then Looper.loop() before using a Handler (or use HandlerThread). Handlers are commonly used for thread switching and delayed work (postDelayed).",
+    "key": "android-014"
+  },
+  {
+    "category": "android",
+    "title": "ANR Causes and Prevention",
+    "summary": "Main thread fails to respond to input/broadcasts/services within the timeout.",
+    "content": "What operations trigger an ANR, and how do you avoid them?",
+    "answer": "ANR: input events unanswered within 5s, Broadcast onReceive exceeding 10s, foreground Service exceeding 20s, foreground broadcasts 10s. The root cause is long-running work on the main thread (IO, heavy computation, lock waits). Prevention: keep the main thread UI-only; move file/network/database work to IO threads (coroutines with Dispatchers.IO); defer or async heavy initialization; avoid heavy work inside onReceive. Use StrictMode to catch main-thread IO and Systrace/Profiler to locate jank.",
+    "key": "android-015"
+  },
+  {
+    "category": "android",
+    "title": "Intent and Cross-Component Communication",
+    "summary": "Explicit intents launch in-app components; implicit intents match via action/category.",
+    "content": "How do explicit and implicit Intents differ? What data can an Intent carry?",
+    "answer": "Explicit Intent: names the target component class (e.g. SecondActivity::class), used for in-app navigation. Implicit Intent: specifies action/category/data and lets the system match a component that can handle it (dialing, opening a web page, sharing); it requires intent-filter declarations. An Intent can carry a Bundle (primitives, Parcelable, Serializable); for large objects or complex data, pass an ID and query again. PendingIntent lets notifications/Widgets perform actions on behalf of the caller.",
+    "key": "android-016"
+  },
+  {
+    "category": "android",
+    "title": "Serializable vs Parcelable",
+    "summary": "Parcelable is the Android-native and faster option; Serializable uses slow reflection.",
+    "content": "Why does Android recommend Parcelable over Java Serializable?",
+    "answer": "Serializable uses Java reflection to serialize, creates many temporary objects, and is slow and memory-heavy. Parcelable was designed by Android for cross-process (Binder) transport: you manually serialize into a Parcel with no reflection, making it much faster, though it requires boilerplate (writeToParcel/CREATOR). With Kotlin you can generate it via @Parcelize. Use Serializable only for scenarios like persisting to disk across JVMs. Bundle is itself built on Parcel.",
+    "key": "android-017"
+  },
+  {
+    "category": "android",
+    "title": "Service vs IntentService/WorkManager",
+    "summary": "Services run on the main thread and are restricted in the background; use WorkManager for scheduled work.",
+    "content": "What options exist for background execution on Android? How do a foreground Service and WorkManager differ?",
+    "answer": "A Service runs on the main thread by default and must spawn its own threads; background Services are restricted on Android 8+ (startForegroundService must show a notification quickly, otherwise ANR/crash). IntentService is deprecated. WorkManager is the Jetpack-recommended framework for reliable background work: it supports deferral, periodicity, constraints (network/charging) and guaranteed execution (even across process death), backed by JobScheduler/AlarmManager depending on the version. Use a foreground Service + notification for long-running user-facing work (music, location).",
+    "key": "android-018"
+  },
+  {
+    "category": "android",
+    "title": "BroadcastReceiver and Local Broadcasts",
+    "summary": "Global broadcasts cross apps (need permissions); LocalBroadcast was same-process and is deprecated.",
+    "content": "How can broadcasts be registered? Why was LocalBroadcastManager deprecated?",
+    "answer": "Static registration (in the manifest; can receive some system broadcasts even when the app is not running, but is more restricted) and dynamic registration (registerReceiver; must unregister to avoid leaks). Global broadcasts cross apps but need exported/permission protection for security. LocalBroadcastManager was same-process only and is deprecated; the official guidance is to use LiveData/StateFlow instead, with Flow as the local-broadcast equivalent. For system broadcasts (network, battery, boot) be aware of Android version restrictions (implicit broadcast limits).",
+    "key": "android-019"
+  },
+  {
+    "category": "android",
+    "title": "Android Permission Model",
+    "summary": "Normal vs dangerous permissions; dangerous ones require runtime requests.",
+    "content": "How do you request dangerous permissions on Android? Why request at usage time rather than install time?",
+    "answer": "Normal permissions are granted at install. Dangerous permissions (location, camera, contacts, etc.) must be declared in the manifest and requested at runtime with ActivityResultContracts.RequestPermission/RequestMultiplePermissions; the user can deny and choose don't-ask-again. Best practices: request in context when needed, explain the purpose first, and guide the user to settings after denial. Android 11+ added one-time permissions and separate background-location authorization; follow least privilege.",
+    "key": "android-020"
+  },
+  {
+    "category": "android",
+    "title": "View Drawing Pipeline",
+    "summary": "Three phases: measure → layout → draw.",
+    "content": "Briefly describe what the measure, layout, and draw phases each do for an Android View.",
+    "answer": "measure: top-down sizing of every View; the parent passes a MeasureSpec (mode + size: EXACTLY/AT_MOST/UNSPECIFIED) to constrain children, and the child computes its own size and calls setMeasuredDimension. layout: the parent positions the child (left/top/right/bottom). draw: draws the background, content (onDraw), children (dispatchDraw), and decorations (foreground/scrollbar). requestLayout triggers measure+layout, while invalidate only redraws. Deep nesting causes repeated measure passes, so flatten layouts (ConstraintLayout).",
+    "key": "android-021"
+  },
+  {
+    "category": "android",
+    "title": "ConstraintLayout Advantages",
+    "summary": "Flat constraint-based layouts reduce nesting and measure passes.",
+    "content": "Why is ConstraintLayout recommended over nested LinearLayout/RelativeLayout?",
+    "answer": "Traditional nesting (LinearLayout inside LinearLayout) causes repeated measure passes; deep hierarchies jank and are hard to maintain. ConstraintLayout flattens views into a single level using constraint relationships, measuring in one pass, and supports chains, ratios, barriers, groups, guidelines, and bias — better performance and readability for complex screens. Combined with MotionLayout it also supports interactive animations. It is the officially recommended default root layout.",
+    "key": "android-022"
+  },
+  {
+    "category": "android",
+    "title": "Bitmap and OOM Optimization",
+    "summary": "Sampled loading, reuse, RGB_565, timely recycling.",
+    "content": "How do you avoid OOM when loading large images? How is inSampleSize used?",
+    "answer": "Decoding a large image directly consumes huge memory (width × height × bytes per pixel). Optimizations: use BitmapFactory.Options.inJustDecodeBounds to read dimensions first, then compute inSampleSize against the target View for a second sampled decode; use inPreferredConfig (RGB_565 halves memory); reuse via BitmapPool (Glide does this); use appropriately sized thumbnails in lists. On Android 8+ pixel data lives in native memory, but large images still need control. Recycle promptly (on older versions) or let an image library manage it.",
+    "key": "android-023"
+  },
+  {
+    "category": "android",
+    "title": "Image Loading with Glide and Coil",
+    "summary": "Async loading, caching, reuse, lifecycle awareness.",
+    "content": "What problems do image loading libraries (Glide/Coil) solve?",
+    "answer": "They handle: moving decode off the main thread, multi-level memory + disk caching, Bitmap reuse (avoiding GC churn), correct loading and cancellation during fast list scrolls, lifecycle awareness (cancel requests when the page is destroyed), rounded corners/cropping/placeholders/fade-in, and WebP/animated image support. Glide is the mature, feature-complete option built on ViewTarget; Coil is pure Kotlin/coroutines, lightweight, and integrates well with Compose (AsyncImage). Never load images with hand-rolled HttpURLConnection — it easily leaks and mismatches.",
+    "key": "android-024"
+  },
+  {
+    "category": "android",
+    "title": "OkHttp and Retrofit",
+    "summary": "OkHttp manages connections; Retrofit turns interfaces into HTTP calls.",
+    "content": "Why does Retrofit depend on OkHttp? What are interceptors used for?",
+    "answer": "Retrofit is a type-safe HTTP client wrapper that turns annotated interfaces (@GET/@POST) into Call/suspend functions, delegating the actual network requests to OkHttp. OkHttp provides connection pooling, the interceptor chain, caching, and timeouts. Interceptors are used for: adding token headers uniformly, logging (HttpLoggingInterceptor), retries, error handling, and mocking. Suspend functions return data classes directly, with kotlinx.serialization/Moshi parsing JSON. Watch out for main-thread callbacks and unify exception handling.",
+    "key": "android-025"
+  },
+  {
+    "category": "android",
+    "title": "Room Database Basics",
+    "summary": "Entity/Dao/Database annotations; SQL validated at compile time.",
+    "content": "What advantages does Room have over raw SQLite? What should you watch out for with @Query?",
+    "answer": "Room is an abstraction layer over SQLite: define Entity/Dao/Database with annotations, and Room validates SQL and generates implementations at compile time, avoiding boilerplate and runtime SQL errors; it supports coroutines, Flow, LiveData, and RxJava for observable query results. @Query takes SQL and is checked against table/columns at compile time; @Insert/@Update/@Delete provide default implementations; use @Relation for associations. Note: main-thread queries are blocked by default (it crashes); use suspend/Flow or allowMainThreadQueries (not recommended). Room KMP also supports multiplatform.",
+    "key": "android-026"
+  },
+  {
+    "category": "android",
+    "title": "Room Migration",
+    "summary": "Bump the version and write a Migration, otherwise it crashes or wipes the database.",
+    "content": "How do you handle schema changes in a database? What are the risks of fallbackToDestructiveMigration?",
+    "answer": "Increment the version and add migrations via databaseBuilder.addMigrations(Migration(old, new) { db.execSQL(...) }) so user data is preserved. With exportSchema=true the schema is exported to JSON for diffing. fallbackToDestructiveMigration drops and recreates the database when a migration is missing — acceptable only in debug; using it in production loses all user data. Complex migrations can be staged (1→2→3). Room KMP uses addMigration on RoomDatabase.Builder similarly.",
+    "key": "android-027"
+  },
+  {
+    "category": "android",
+    "title": "Dependency Injection: Hilt vs Koin",
+    "summary": "Hilt is compile-time (Dagger); Koin is runtime (lightweight).",
+    "content": "How do Hilt and Koin differ, and how do you choose? Why use DI at all?",
+    "answer": "DI decouples construction of dependencies and eases testing (inject fakes). Hilt is built on Dagger: code generated at compile time, type-safe, IDE-friendly, with good lifecycle integration into Android components (ViewModel/Worker), but a steeper learning curve and some build overhead. Koin is a pure Kotlin DSL resolved at runtime: lightweight and easy to pick up with no code generation, but errors surface at runtime with no compile-time checking. Choose Hilt for large, rigorous projects; Koin works well for fast-moving or multiplatform projects (this project uses hand-written DI).",
+    "key": "android-028"
+  },
+  {
+    "category": "android",
+    "title": "Jetpack Navigation Component",
+    "summary": "A navigation graph centralizes routes with type-safe arguments.",
+    "content": "What problems does the Navigation component solve? What is safe args for?",
+    "answer": "Navigation describes screens and transitions centrally in a nav_graph.xml, unifying back-stack handling, deep links, animations, and AppBar titles. NavController drives navigate/popBackStack. The safe args plugin generates type-safe argument classes (avoiding hand-written Bundle keys, supporting defaults and types). Combined with BottomNav/NavRail/Navigation Compose it enables a single-Activity, multi-Fragment/Compose structure and reduces Activity-to-Activity coupling.",
+    "key": "android-029"
+  },
+  {
+    "category": "android",
+    "title": "Single-Activity, Multi-Fragment Architecture",
+    "summary": "One Activity hosts multiple Fragments/Compose screens.",
+    "content": "Why do modern Android apps favor a single-Activity architecture?",
+    "answer": "Traditional multi-Activity navigation is system-managed, costly, complicated for state restoration, and hard to share transitions across. With a single Activity, one host contains multiple Fragments or Compose destinations; navigation is managed in-process by Navigation, making transitions smoother, shared-element transitions easier, ViewModel scoping clearer, and state handling consistent. With Navigation Compose you may not need Fragments at all — pure Compose screen switching. Multiple Activities can still be kept when needed (e.g. separate entry points).",
+    "key": "android-030"
+  },
+  {
+    "category": "android",
+    "title": "Cold Start and Launch Optimization",
+    "summary": "Trim Application/first-screen initialization; go async or defer.",
+    "content": "How do you optimize app cold-start time?",
+    "answer": "Cold start: process creation → Application.onCreate → first Activity → measure/layout/draw. Optimizations: keep Application initialization minimal (lazy-load or on-demand third-party libraries, manage with App Startup), flatten the first-screen layout, avoid network/heavy computation before the first frame, use the SplashScreen API to reduce the blank window, prefetch asynchronously, and watch out for many ContentProviders slowing startup (replace with App Startup). Baseline Profiles let the system AOT-compile hot paths at install time, speeding up execution. Measure with adb shell am start and Perfetto.",
+    "key": "android-031"
+  },
+  {
+    "category": "android",
+    "title": "ProGuard and R8 Obfuscation",
+    "summary": "Shrink/obfuscate/optimize; keep reflection and serialization classes.",
+    "content": "What does R8 do? Which classes must be kept?",
+    "answer": "R8 (replacing ProGuard) runs in release builds: shrinking (removing unused code/resources), obfuscation (short names), and optimization (inlining, etc.), reducing app size and improving security and startup. Must keep: classes accessed via reflection or serialization (Room entities, Retrofit interfaces, JSON models, WebView JS interfaces, native methods), via @Keep or proguard-rules declarations. Obfuscation makes stack traces hard to read, so keep mapping.txt to retrace. Resource obfuscation can use AndResGuard (unofficial).",
+    "key": "android-032"
+  },
+  {
+    "category": "android",
+    "title": "APK vs AAB",
+    "summary": "AAB is split per device dynamically by Play.",
+    "content": "What are the benefits of Android App Bundle (AAB) over APK?",
+    "answer": "APK is the full package installed on a device. AAB is a publishing format: Google Play generates and delivers optimized APKs per device (ABI, language, resolution, density) via Dynamic Delivery, reducing download size and enabling Play Feature Delivery (on-demand modules) and Asset Delivery. AAB is required for Play uploads. Local installs and debugging still use APK (assembleDebug). Channels outside Play (e.g. China stores) usually distribute APKs directly.",
+    "key": "android-033"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin Scope Functions: let/run/apply/also",
+    "summary": "Distinguish by it/this receiver and return value; pick per scenario.",
+    "content": "How do let, run, with, apply, and also differ, and when should each be used?",
+    "answer": "Two axes distinguish them: whether the context object is it or this, and whether the return value is the object itself or the lambda result. apply/also return the object itself (for configuration/chaining, e.g. builder.apply{...}); let/run/with return the lambda result (for transformation and null-checks with let{...}). this is used by apply/run/with (calling members on the object); it is used by let/also (avoiding this shadowing). Use ?.let for null checks, apply for initialization/configuration, run for non-null transformation.",
+    "key": "android-034"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin Null Safety",
+    "summary": "Nullable (?) vs non-null types; use ?: and avoid !!.",
+    "content": "How does Kotlin's null-safety mechanism work? Why avoid !!?",
+    "answer": "Types split into nullable T? and non-null T; the compiler blocks direct calls on nullable types, forcing null checks or safe calls (?.), the Elvis operator (?:), or let. !! asserts non-null and throws an NPE if wrong — it abandons null safety; use it only where you are 100% certain at boundaries, with a comment. Nullable returns should distinguish no-data from errors. Platform types (from Java, without null annotations) are T!; check them explicitly or annotate to avoid hidden NPEs.",
+    "key": "android-035"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin Data Classes and Sealed Classes",
+    "summary": "data class auto-generates equals/hashCode; sealed restricts the hierarchy.",
+    "content": "What problems do data class and sealed class each solve?",
+    "answer": "data class auto-generates equals/hashCode/toString/componentN/copy, ideal for models and DTOs (API responses, states). sealed class restricts subclasses to a closed set (same module), letting when be exhaustive without else — ideal for representing finite states (UI states Success/Loading/Error, network results, route events) and more flexible than enums (subclasses can carry different data). Together they are the idiomatic Kotlin way to model business state.",
+    "key": "android-036"
+  },
+  {
+    "category": "android",
+    "title": "MVVM Architecture",
+    "summary": "Model holds data, View displays, ViewModel bridges them.",
+    "content": "What are the responsibilities of each MVVM part? How does the ViewModel decouple from the View?",
+    "answer": "Model: data sources (network/database/repository). View (Activity/Fragment/Composable): only renders and emits events. ViewModel: holds UI state, calls business logic, exposes observable state (StateFlow), and holds no View references (avoiding leaks). The View observes state via binding or Flow collection. Unidirectional data flow: event → ViewModel → state → View. A Repository sits between the ViewModel and data sources as the single data entry point. The result is separation of concerns and testability.",
+    "key": "android-037"
+  },
+  {
+    "category": "android",
+    "title": "Repository Pattern",
+    "summary": "A single data entry point that hides data-source differences.",
+    "content": "Why add a Repository between the ViewModel and data sources?",
+    "answer": "A Repository aggregates multiple data sources (remote API, local DB, cache, memory) and exposes one unified interface (e.g. getQuestions()), hiding details like network-first vs local-first and cache policies. Benefits: the ViewModel does not care where data comes from, implementations are swappable, unit testing is easy (inject a fake Repository), and offline-first is supported (read locally, refresh in the background). It is the recommended data-layer abstraction in MVVM/MVI, keeping ViewModels from calling Retrofit/Room directly.",
+    "key": "android-038"
+  },
+  {
+    "category": "android",
+    "title": "Flow and Cold vs Hot Streams",
+    "summary": "Cold flow{} runs on demand; StateFlow/SharedFlow are hot and shareable.",
+    "content": "What is the difference between a cold Flow and hot StateFlow/SharedFlow?",
+    "answer": "Cold flow{}: executes only when collected, each collector runs it independently from the start, and it is cancellable. StateFlow: has an initial value, is sticky (new collectors get the latest value), concurrency-safe, and suits UI state (like LiveData). SharedFlow: no initial value, configurable replay, configurable stickiness, and suits events (Toast/navigation — one-shot, not replayed). Use shareIn/stateIn to turn a cold flow hot for multiple collectors, paying attention to the scope and the started strategy (WhileSubscribed saves resources).",
+    "key": "android-039"
+  },
+  {
+    "category": "android",
+    "title": "DataStore Replacing SharedPreferences",
+    "summary": "Type-safe, async, based on protobuf or preferences.",
+    "content": "What improvements does DataStore offer over SharedPreferences?",
+    "answer": "SharedPreferences is a synchronous API; main-thread reads/writes can ANR, apply has no error callback, and there is no transaction support. DataStore comes in two flavors: Preferences (key-value like SP but type-safe, async via suspend/Flow, never blocking the main thread) and Proto (strongly typed structured protobuf). DataStore updates atomically in a transaction, is crash-safe, and is observable via Flow. Migrate with SharedPreferencesMigration for a smooth transition. It suits user settings and lightweight flags.",
+    "key": "android-040"
+  },
+  {
+    "category": "android",
+    "title": "WorkManager Use Cases",
+    "summary": "Reliable background tasks with configurable constraints and guaranteed execution.",
+    "content": "Which tasks should use WorkManager instead of Handler/AlarmManager?",
+    "answer": "WorkManager fits background work that must run at least once: uploading logs/images, periodic sync, generating local notifications, cleanup. It automatically picks the underlying mechanism per OS version (JobScheduler/AlarmManager/Broadcast), respects Doze and battery optimizations, and the system resumes work after process death. It supports OneTime/Periodic, input data, chaining (Then), constraints (network/charging/idle/storage), retries (BackoffPolicy), and unique work (deduplication). Timer precision is limited by the system.",
+    "key": "android-041"
+  },
+  {
+    "category": "android",
+    "title": "Context Types and Misuse",
+    "summary": "Application context is long-lived; Activity context is short — do not mix them.",
+    "content": "How do the Contexts of Activity, Application, and Service differ? Why must singletons never hold an Activity?",
+    "answer": "The Application Context lives as long as the process, has no UI, cannot start a normal Activity (needs NEW_TASK), and cannot inflate theme-dependent layouts. The Activity Context follows the UI lifecycle, can start Activities, and carries the theme. The Service Context is close to Application. Misuse: a singleton or static holding an Activity leaks the whole screen (and its view tree). When a singleton needs a Context, use getApplicationContext. A long-lived object holding a short-lived Context is a classic memory-leak source.",
+    "key": "android-042"
+  },
+  {
+    "category": "android",
+    "title": "RecyclerView DiffUtil",
+    "summary": "Computes minimal diffs to avoid full-refresh flicker.",
+    "content": "Why use DiffUtil/ListAdapter for list updates?",
+    "answer": "notifyDataSetChanged rebinds the entire list, loses animations, can flicker, and is slow. DiffUtil compares old and new lists, computes minimal insert/remove/move/change operations, and only refreshes changed items, preserving ViewHolders and supporting move animations. ListAdapter integrates AsyncListDiffer (diffing on a background thread without blocking the UI). Implement areItemsTheSame (identity) and areContentsTheSame (content) correctly; note that data-class equals must be accurate or diffing breaks.",
+    "key": "android-043"
+  },
+  {
+    "category": "android",
+    "title": "Screen Adaptation (dp and Resolutions)",
+    "summary": "dp is density-independent; use qualifiers and smallest-width.",
+    "content": "Why does Android use dp instead of px? How do you adapt to multiple resolutions?",
+    "answer": "dp is a density-independent pixel; the system converts it to real px based on screen dpi so the same dp has similar physical size across densities. Adaptation: use dp/sp (fonts), ConstraintLayout percentages/constraints, smallest-width qualifiers like values-sw360dp for different size resources, multiple image densities (mdpi~xxxhdpi) or vectors/WebP, and 9-patch. Fonts use sp to follow system font scale (accessibility). Avoid hardcoded px and fixed sizes; use different layout directories for landscape/portrait.",
+    "key": "android-044"
+  },
+  {
+    "category": "android",
+    "title": "onSaveInstanceState vs ViewModel",
+    "summary": "ViewModel survives configuration changes; Bundle survives process death.",
+    "content": "Can ViewModel replace onSaveInstanceState? How should they work together?",
+    "answer": "Neither replaces the other. A ViewModel survives configuration changes (rotation) but is destroyed when the process is reclaimed (low memory), losing its data. onSaveInstanceState stores a small amount of key data into a Bundle (size-limited to ~1MB and must be serializable), restored in onCreate/onRestoreInstanceState after process death. Division of labor: large/reconstructible data goes in the ViewModel (e.g. network results); critical small state (scroll position, input, ID) is persisted with SavedStateHandle (integrated with ViewModel). They complement each other.",
+    "key": "android-045"
+  },
+  {
+    "category": "android",
+    "title": "Binder and the IPC Mechanism",
+    "summary": "Android's core cross-process communication, based on OpenBinder.",
+    "content": "What is Binder? Why does Android use Binder for IPC?",
+    "answer": "Binder is Android's cross-process communication mechanism, built on a kernel driver. The client calls the server through a proxy object (interfaces defined with AIDL), data is copied only once (more efficient than traditional IPC's multiple copies), it carries UID/PID verification for security, and supports object references. Cross-process components (e.g. Service), ContentProvider, and system services (AMS/WMS) are all built on Binder. Compared with sockets/pipes, Binder is fast, easy to use, and identity-authenticated. Understanding Binder helps when debugging cross-process calls and performance.",
+    "key": "android-046"
+  },
+  {
+    "category": "android",
+    "title": "ContentProvider and Permissions",
+    "summary": "Shares structured data across apps; requires declarations and grants.",
+    "content": "What is ContentProvider used for? Why is it less common now?",
+    "answer": "ContentProvider exposes structured data (URI + CRUD) to other apps; the system uses it to manage contacts, the media library, and so on. It requires manifest declaration of the authority, routing via UriMatcher, and optional read/write permissions. Modern trends: cross-app data sharing leans on ContentResolver + temporary URI grants or file sharing via FileProvider; directly exposing Providers is rarer, and within an app Room is preferred over a Provider. Watch for SQL injection and permission checks.",
+    "key": "android-047"
+  },
+  {
+    "category": "android",
+    "title": "Jetpack Compose and View Interop",
+    "summary": "ComposeView embeds Compose in XML; AndroidView embeds Views in Compose.",
+    "content": "How do you gradually introduce Compose into an existing XML project, and vice versa?",
+    "answer": "In XML, use ComposeView (androidx.compose.ui.platform) to host Compose content; in Compose, wrap legacy Views (MapView, WebView, third-party custom Views) with AndroidView. Themes need bridging (set a Compose theme on ComposeView). State flows both ways via remember/state and View listeners. Migration strategy: new screens in Compose, existing screens in XML, and embed key third-party Views via AndroidView. Make sure lifecycles and contexts are wired correctly.",
+    "key": "android-048"
+  },
+  {
+    "category": "android",
+    "title": "Lazy Loading (LazyColumn/LazyRow)",
+    "summary": "Compose's recycling lists; compose with item/items.",
+    "content": "How do you build a high-performance long list in Compose? How does it relate to RecyclerView?",
+    "answer": "Use LazyColumn/LazyRow (vertical/horizontal lists); they recycle off-screen items internally and compose only visible items, performing like RecyclerView. API: items(list){item->...}, item{} for a single entry, itemsIndexed for indices, stickyHeader for pinned headers. Feed them stable snapshot state (remember) or a collected Flow. Provide stable keys and contentType to improve reuse. Never wrap a full list in Column — it composes everything at once and freezes the UI.",
+    "key": "android-049"
+  },
+  {
+    "category": "android",
+    "title": "LaunchedEffect and produceState",
+    "summary": "Side effects fetch data; produceState turns suspending work into state.",
+    "content": "How do you turn a suspend function's result into composable state in Compose?",
+    "answer": "produceState(initial){ ...; value = result } launches a coroutine during composition and writes the suspend result into a State, cancelled on leaving composition — good for bridging non-Compose async sources (animation values, external libraries). The more common pattern is exposing data from the ViewModel via StateFlow and collecting with collectAsStateWithLifecycle (officially recommended; automatically pauses with the lifecycle). LaunchedEffect triggers one-shot actions (e.g. load on entering the screen), while produceState converts a data source.",
+    "key": "android-050"
+  },
+  {
+    "category": "android",
+    "title": "WindowInsets and Full-Screen Adaptation",
+    "summary": "Handle status bar/navigation bar/notch occlusion.",
+    "content": "On full-screen/notched devices, how do you keep content from being covered by system bars?",
+    "answer": "Use WindowInsets to obtain the safe areas of the status bar, navigation bar, notch, and IME (keyboard), then apply padding or modifiers to the root layout (windowInsetsPadding/consumedWindowInsets in Compose). In XML use fitsSystemWindows or androidx.core.view.WindowInsetsControllerCompat. For immersive layouts, extend content behind the system bars and handle safe areas yourself. For keyboard avoidance use WindowCompat.setDecorFitsSystemWindows with imePadding so input fields are not hidden.",
+    "key": "android-051"
+  },
+  {
+    "category": "android",
+    "title": "Unit Testing and UI Testing",
+    "summary": "JUnit tests logic; Espresso/Compose UI test interactions.",
+    "content": "What layers does Android testing have? How do you test a ViewModel?",
+    "answer": "Local unit tests (test/, JUnit+MockK, fast, for ViewModel/repository/utilities, no device needed); instrumentation tests (androidTest/, Espresso for Views, ComposeTestRule for Compose, UI Automator for cross-app); integration tests use Hilt test modules or fake repositories. Testing a ViewModel: construct it with a fake repository, invoke methods, and assert StateFlow values (collect with Turbine). Use Robolectric/UnconfinedTestDispatcher for the main dispatcher. Tests should be fast, independent, and deterministic.",
+    "key": "android-052"
+  },
+  {
+    "category": "android",
+    "title": "Coroutine Cancellation and Timeout",
+    "summary": "cancel is cooperative; withTimeout throws on expiry.",
+    "content": "How does coroutine cancellation work? Why doesn't an infinite loop get cancelled?",
+    "answer": "Cancellation is cooperative: cancel sets a flag, and the coroutine checks it at suspension points and throws CancellationException to finish. Therefore a while(true) loop with no suspension points cannot be cancelled (add yield() or check isActive). withTimeout cancels and throws TimeoutCancellationException on expiry (a subclass of CancellationException), while withTimeoutOrNull returns null instead of throwing. Clean up in finally (which must not call suspend functions). Cancelling the parent cancels children; NonCancellable lets cleanup continue. Use ensureActive() to check proactively.",
+    "key": "android-053"
+  },
+  {
+    "category": "android",
+    "title": "Android APK/AAB Size Optimization",
+    "summary": "ABI splits, resource shrinking, removing unused code, vector images.",
+    "content": "How do you reduce the size of an Android APK/AAB?",
+    "answer": "Techniques: R8/obfuscation to shrink code; resConfigs to keep only needed languages; pull in AndroidX only as needed; use WebP/vector drawables instead of multiple PNG sets; for NDK use ndk.abiFilters to build only needed ABIs (AAB uploads let Play deliver per-device so files; local APKs can split arm64-v8a etc.); remove unused resources (shrinkResources); avoid bundling large fonts/whole libraries (e.g. only include gson, not the full Retrofit family). Analyze with APK Analyzer.",
+    "key": "android-054"
+  },
+  {
+    "category": "android",
+    "title": "Jetpack Compose Theming and Material3",
+    "summary": "MaterialTheme provides color/type/shape.",
+    "content": "How do you define and apply a theme consistently in Compose? How is dark mode supported?",
+    "answer": "Wrap the app in MaterialTheme(colorScheme=, typography=, shapes=) and let children read MaterialTheme.colorScheme.primary etc. Material3 offers dynamicColor (wallpaper-based) plus lightColorScheme/darkColorScheme. Dark mode: switch between two schemes based on isSystemInDarkTheme() or user preference. Custom components can read local compositionLocals. Typography/Shapes are managed centrally. Central theming keeps branding, dark mode, and accessibility contrast consistent and maintainable.",
+    "key": "android-055"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin Inline Functions and reified",
+    "summary": "inline removes call overhead; reified preserves type information.",
+    "content": "What problems do inline and reified type parameters solve?",
+    "answer": "inline expands the function body at the call site, eliminating lambda/higher-order function call overhead (e.g. repeat, measuring), and can be tuned with crossinline/noinline. reified makes the generic parameter of an inline function available at runtime (inline fun <reified T> ...), enabling T::class and is T checks that standard generics cannot do due to erasure. Typical uses: startActivity<T>(), findView, generic deserialization. Note that inline grows bytecode; avoid it for recursion or large functions.",
+    "key": "android-056"
+  },
+  {
+    "category": "android",
+    "title": "App Startup Blank Screen and SplashScreen",
+    "summary": "windowBackground as a placeholder; SplashScreen API for smoothness.",
+    "content": "How do you fix the white/black screen during cold start?",
+    "answer": "The blank screen is the gap between the system drawing the window background and the first frame. The old fix: set windowBackground in the theme (brand image/solid color) as a placeholder, then switch back to the normal theme once the first screen is ready — visually instant launch. Android 12+ offers the SplashScreen compatibility API (core library): configure icon/background/animation duration, it shows automatically on cold start and transitions smoothly into the app. Avoid heavy work in Application/the first Activity that prolongs the blank screen. Use reportFullyDrawn to measure the first frame.",
+    "key": "android-057"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin Collection Operators and Sequences",
+    "summary": "Lazy chaining with asSequence avoids intermediate collections.",
+    "content": "What is the difference between calling map/filter directly and using asSequence? When should sequences be used?",
+    "answer": "List map/filter creates a new intermediate collection on every step, so chains traverse and copy data multiple times — inefficient on large data. asSequence() converts to a lazy sequence: operations defer to the terminal call (toList/first) and compute once, can short-circuit (first stops as soon as it finds a match), and generate no intermediate collections. Best for multi-step transformations over large data or early termination. But on small collections sequences add overhead and may be slower; sequences also do not cache intermediate results, so multiple terminal operations recompute. Weigh by data size.",
+    "key": "android-058"
+  },
+  {
+    "category": "android",
+    "title": "Android Processes and Multi-Process",
+    "summary": "Configure process in the manifest; isolated memory requires IPC.",
+    "content": "Why run components in a separate process? What pitfalls does multi-process bring?",
+    "answer": "android:process runs a component in its own process (push, WebView, keep-alive, lowering main-process OOM risk). Benefits: crash/memory isolation so a heavy WebView does not drag down the main process. Pitfalls: no shared memory or statics across processes, Application is recreated multiple times, communication needs IPC (Binder), SharedPreferences is unreliable across processes (Mode.MULTI_PROCESS is not dependable — prefer DataStore/ContentProvider), and total memory doubles. Avoid multi-process unless necessary.",
+    "key": "android-059"
+  },
+  {
+    "category": "android",
+    "title": "Click Debouncing and Repeated Taps",
+    "summary": "Ignore rapid repeat taps to avoid duplicate submissions.",
+    "content": "How do you prevent fast repeated taps from firing multiple requests?",
+    "answer": "Rapid taps cause duplicate submissions/navigation. Solutions: set a flag (isClickable=false) for a short window then restore; compare timestamps and only respond if >500ms apart; in Compose use debounce or MutableSharedFlow with throttleFirst; encapsulate a clickable extension; on the ViewModel side use idempotency/loading state to disable the button. Note that UI-level filtering alone is insufficient — critical business operations need server-side idempotency (order IDs/request tokens). Combining with a loading state is safest.",
+    "key": "android-060"
+  },
+  {
+    "category": "android",
+    "title": "Android 12+ Launcher Icon Adaptation",
+    "summary": "Adaptive icons (foreground + background) with a unified round/square mask.",
+    "content": "What is an Adaptive Icon and why is it needed?",
+    "answer": "Adaptive icons split the icon into foreground and background layers; the system crops them per device shape (circle, square, rounded square, squircle), ensuring a consistent look across launchers and enabling parallax animations. Reference foreground/background images (or vectors) in mipmap-anydpi-v26/ic_launcher.xml and point the manifest at it. Older devices fall back to legacy PNGs. Without it, icons appear oddly shaped, with white edges, or cropped. Generate the full density set with a web tool to avoid manual scaling artifacts.",
+    "key": "android-061"
+  },
+  {
+    "category": "android",
+    "title": "Bridging Coroutines and Callbacks",
+    "summary": "Wrap callbacks with suspendCancellableCoroutine.",
+    "content": "How do you bridge a callback-based API (e.g. an old SDK) into suspend functions?",
+    "answer": "Use suspendCancellableCoroutine { cont -> oldApi.doSomething(callback) }, calling cont.resume(result) or cont.resumeWithException(e) in the callback, and cancel the underlying request in invokeOnCancellation. This lets legacy callback SDKs join the coroutine world with cancellation and exception support. Conversely, callbackFlow converts streaming callbacks into a Flow (clean up in awaitClose). Retrofit/Room already support suspend natively, no wrapping needed. Avoid leaking callbacks and resuming twice (it throws).",
+    "key": "android-062"
+  },
+  {
+    "category": "android",
+    "title": "Secure Storage with Android Keystore",
+    "summary": "Keys live in the system Keystore; encrypt plaintext with EncryptedSharedPreferences.",
+    "content": "How should sensitive data (tokens/passwords) be stored?",
+    "answer": "Never store plaintext in SharedPreferences or a database. Generate/store keys in the Android Keystore (non-exportable, hardware-backed via TEE), and encrypt with EncryptedSharedPreferences or EncryptedFile (Jetpack Security) so nothing sensitive lands on disk in plaintext. Tokens can also go in HttpOnly+Secure cookies (WebView scenarios). Use BiometricPrompt to unlock keys. Avoid rolling your own crypto (error-prone). Mind older devices' Keystore capabilities and backup/restore policies.",
+    "key": "android-063"
+  },
+  {
+    "category": "android",
+    "title": "Compose Performance: stable and immutable",
+    "summary": "Stable parameters are required to skip re-rendering.",
+    "content": "Why should data classes/function parameters be as stable as possible in Compose?",
+    "answer": "During recomposition Compose compares parameters to decide whether to skip child composables. If a parameter is @Stable (immutable with observable changes) or immutable (primitives, @Immutable-annotated, data classes with all val), skipping is safe; unstable types (containing var, or unannotated collection interfaces like List) force conservative re-rendering on every recomposition. So: prefer val over var, concrete classes over interfaces, annotate immutable models with @Immutable, and cache computations with remember to cut unnecessary recomposition overhead.",
+    "key": "android-064"
+  },
+  {
+    "category": "android",
+    "title": "Android Battery and Background Limits (Doze)",
+    "summary": "Doze/App Standby defer background work and network.",
+    "content": "How does Android's Doze mode affect background behavior?",
+    "answer": "Doze (after the screen is off and the device is still) and App Standby (rarely used apps) defer network, JobScheduler, sync, and Alarms (except exact alarms) to save power. Impact: background scheduled tasks are delayed, push messages may arrive late, and AlarmManager needs setExactAndAllowWhileIdle to fire during Doze. Countermeasures: use WorkManager (the system schedules within limits), FCM high-priority messages to wake, and exact alarms with the proper permission (restricted on Android 12+ with SCHEDULE_EXACT_ALARM).",
+    "key": "android-065"
+  },
+  {
+    "category": "android",
+    "title": "Kotlin Flow Backpressure and Buffering",
+    "summary": "buffer/conflate/collectLatest handle producer-consumer speed mismatches.",
+    "content": "How do you handle upstream/downstream rate mismatch (backpressure) in Flow?",
+    "answer": "When production outpaces consumption: buffer(n) caches items with an extra coroutine without blocking upstream; conflate keeps only the latest and drops intermediates (UI usually cares only about the latest); collectLatest cancels the previous unfinished handling and processes only the newest (search input — stale requests become irrelevant); debounce merges bursts. When consumption outpaces production: flowOn moves upstream to IO for speed. Choose by semantics: search uses debounce+collectLatest, progress uses conflate, batching uses buffer.",
+    "key": "android-066"
+  },
+  {
+    "category": "android",
+    "title": "Android Resource Qualifiers and Localization",
+    "summary": "values-zh/values-en, drawable densities, landscape/portrait.",
+    "content": "How does Android load different resources per device/region?",
+    "answer": "Resources are packaged per qualifier directories at build time and matched by configuration at runtime: values-zh/values-en (localization), drawable-mdpi~xxxhdpi and mipmap (density), values-sw<N>dp (smallest width for tablets/phones), layout-land/port (orientation), night (dark), v<N> (API level). The system picks the best match and falls back to defaults. Localize via per-directory strings.xml; dynamic switching uses ContextWrapper + recreation. Watch qualifier precedence order to avoid conflicts.",
+    "key": "android-067"
+  },
+  {
+    "category": "android",
+    "title": "What Is Flow? Cold vs Hot Flows",
+    "summary": "Flow is cold: it only runs when collected, and every collection re-runs it.",
+    "content": "What is a Kotlin Flow? What is the difference between a cold flow and a hot flow, and which scenarios fit each?",
+    "answer": "Flow is a coroutine-based asynchronous data stream that emits 0..N values in order and completes normally or with an exception, supporting operators like map/filter/flatMap. A cold flow (flow{}, asFlow) produces nothing without a collector, and every collector independently triggers the production logic again — good for on-demand work like database queries and network requests. A hot flow (StateFlow, SharedFlow) exists independently of collectors; multiple collectors share one stream of data — good for UI state and event buses. Convert cold to hot with stateIn/shareIn.",
+    "key": "android-068"
+  },
+  {
+    "category": "android",
+    "title": "StateFlow vs SharedFlow: Differences and Selection",
+    "summary": "StateFlow is a stateful, deduplicated hot flow that always has an initial value; SharedFlow has none and is configurable for replay.",
+    "content": "How do StateFlow and SharedFlow differ, and when should you use each?",
+    "answer": "StateFlow extends SharedFlow, must have an initial value, exposes the current value via the value property, deduplicates by default (equals values are not re-emitted), has replay=1, and fits UI state. SharedFlow has no initial value; replay/extraBufferCapacity/onBufferOverflow are freely configurable, it does not deduplicate by default, and it fits one-shot events (navigation, Toast, Snackbar). Use StateFlow for state and SharedFlow or Channel for events; never emit events through StateFlow to avoid replay semantics breaking one-shot behavior.",
+    "key": "android-069"
+  },
+  {
+    "category": "android",
+    "title": "SharedFlow's replay, extraBufferCapacity, and onBufferOverflow",
+    "summary": "replay controls how many past values new subscribers get; buffer size and overflow strategy define backpressure behavior.",
+    "content": "When creating a MutableSharedFlow, what do replay, extraBufferCapacity, and onBufferOverflow mean?",
+    "answer": "replay: the number of historical events a new subscriber immediately receives. extraBufferCapacity: extra buffer slots beyond the replay cache, absorbing bursts. onBufferOverflow: the policy when the buffer is full — SUSPEND (default; emit suspends, so a slow consumer slows the producer), DROP_OLDEST (drop the oldest, keep the newest), DROP_LATEST (drop the value just emitted). Total buffer = replay + extraBufferCapacity. Event buses commonly use replay=0, extraBufferCapacity=1, DROP_OLDEST so only old events are dropped and nothing blocks.",
+    "key": "android-070"
+  },
+  {
+    "category": "android",
+    "title": "stateIn and shareIn: What WhileSubscribed Does",
+    "summary": "Promote a cold flow to hot and bind it to a scope; WhileSubscribed can stop upstream when there are no subscribers.",
+    "content": "What do stateIn/shareIn do? How should the WhileSubscribed(5000) argument be understood?",
+    "answer": "Both convert a cold flow into a hot, shared flow: stateIn produces a StateFlow (requires initialValue), shareIn produces a SharedFlow. The three parameters are scope, started (launch strategy), and replay/Eagerly/Lazily. WhileSubscribed(stopTimeoutMillis) starts the upstream when the first subscriber arrives and stops it the given number of milliseconds after the last subscriber leaves — 5000 is the typical value, keeping the upstream alive across configuration changes like rotation and avoiding frequent restarts; 0 stops immediately. Eagerly starts right away; Lazily starts on the first subscriber and never stops.",
+    "key": "android-071"
+  },
+  {
+    "category": "android",
+    "title": "flowOn and Dispatcher Switching",
+    "summary": "flowOn only affects its upstream; downstream collect still runs in the caller's context.",
+    "content": "How do you switch execution threads in Flow? How do flowOn and withContext differ?",
+    "answer": "flowOn(Dispatchers.IO) changes the coroutine context of the upstream emission code, while downstream (including collect) still runs in the original context — so put database/network work upstream with flowOn(IO) and keep UI work on Main. Unlike withContext, which moves an entire code block onto the given dispatcher, flowOn only affects the upstream and leaves downstream untouched. Multiple flowOn calls can stack, and it internally switches via a Channel with slight overhead; do not use withContext to switch away and then emit inside flow{}.",
+    "key": "android-072"
+  },
+  {
+    "category": "android",
+    "title": "buffer, conflate, and collectLatest Compared",
+    "summary": "buffer adds a buffer for parallelism, conflate drops intermediate values, collectLatest cancels the previous handling.",
+    "content": "Under backpressure, how do buffer, conflate, and collectLatest behave differently?",
+    "answer": "buffer(capacity) runs emission and collection in separate coroutines so the emitter does not wait for the collector, improving throughput, optionally with an onBufferOverflow policy. conflate drops intermediate values the collector cannot keep up with, guaranteeing only the latest value — equivalent to buffer(CONFLATED). collectLatest does not drop emissions; it cancels the previous unfinished handler when a new value arrives — ideal for search suggestions where only the newest result matters. Choose buffer for throughput, conflate for latest-state, collectLatest for real-time recomputation.",
+    "key": "android-073"
+  },
+  {
+    "category": "android",
+    "title": "callbackFlow and channelFlow Use Cases",
+    "summary": "Adapt callback-based async APIs into Flow; channelFlow supports concurrent emission.",
+    "content": "How do you turn listener/location callback APIs into a Flow? How do callbackFlow and channelFlow differ?",
+    "answer": "callbackFlow provides a ProducerScope: register callbacks inside, emit with trySend/offer, and use awaitClose { unregister } to release resources when the flow ends — good for sensors, location, Bluetooth, Firebase, etc. channelFlow adds the ability to launch child coroutines that emit concurrently, fitting scenarios that need parallel production (multiple data sources emitting at once). Note: unlike flow{}, callbackFlow/channelFlow allow emitting from any thread (e.g. the callback thread); if trySend fails (buffer full or cancelled), check the return value or use the suspending send instead.",
+    "key": "android-074"
+  },
+  {
+    "category": "android",
+    "title": "Channel Buffer Strategies",
+    "summary": "RENDEZVOUS unbuffered (default), UNLIMITED unbounded, BUFFERED = 64, DROP_OLDEST/DROP_LATEST dropping.",
+    "content": "What values can Kotlin Channel's capacity take, and what behavior does each give?",
+    "answer": "RENDEZVOUS (0, default): the sender waits until a receiver arrives, no buffering. UNLIMITED: unbounded buffer, send never suspends (OOM risk). BUFFERED (64): bounded buffer; send suspends when full. DROP_OLDEST: when full, drop the oldest element and never suspend send. DROP_LATEST: when full, drop the element just sent. Channel fits one-shot events and inter-coroutine communication; for UI state prefer StateFlow over Channel to avoid losing events on rotation and complex buffer tuning.",
+    "key": "android-075"
+  },
+  {
+    "category": "android",
+    "title": "flatMapLatest, flatMapConcat, and flatMapMerge Compared",
+    "summary": "Latest cancels the old, Concat runs serially, Merge merges concurrently.",
+    "content": "How do Flow's flatMapLatest / flatMapConcat / flatMapMerge differ? Give example use cases.",
+    "answer": "flatMapConcat: executes inner flows serially, waiting for each to finish before the next — order guaranteed but low throughput. flatMapMerge(concurrency): runs multiple inner flows concurrently and merges outputs — high throughput, no ordering guarantee. flatMapLatest: cancels the previous inner flow when a new value arrives, keeping only the latest — most common for search boxes (discard stale requests as input changes) and list filtering. Prefer flatMapLatest for search suggestions and conditional list refreshes.",
+    "key": "android-076"
+  },
+  {
+    "category": "android",
+    "title": "combine, zip, and merge Compared",
+    "summary": "combine recomputes on any change, zip pairs one-to-one, merge interleaves directly.",
+    "content": "How are Flow's combine, zip, and merge used, and how do they differ?",
+    "answer": "combine: computes from the latest values of multiple flows; any emission triggers a recomputation with all current latest values (e.g. keyword + paging conditions for a query). zip: strictly pairs one-to-one, a value from one flow waits for its counterpart from the other; emits only after pairing and ends when either ends — good for aligning two sequences. merge: interleaves multiple flows of the same type into one by arrival time without transformation — good for converging multiple data sources. Use combine for composed query conditions and merge for aggregating event sources.",
+    "key": "android-077"
+  },
+  {
+    "category": "android",
+    "title": "debounce, sample, and distinctUntilChanged",
+    "summary": "Debounce, sampling, and dedup — the search-box trio.",
+    "content": "What problems do Flow's debounce, sample, and distinctUntilChanged solve?",
+    "answer": "debounce(timeout): emits the last value only after the window passes with no new values — for search-box debouncing so every keystroke does not fire a request. sample(period): periodically emits the latest value within the window — for down-sampling high-frequency data (sensors, progress). distinctUntilChanged: skips emission if it equals the previous value — avoiding duplicate triggers (note it only compares adjacent values; global dedup needs sorting or your own logic). Typical chain: keywordFlow.debounce(300).distinctUntilChanged().flatMapLatest { search(it) }.",
+    "key": "android-078"
+  },
+  {
+    "category": "android",
+    "title": "Flow Exception Handling: catch, onCompletion, retry",
+    "summary": "catch only captures upstream, onCompletion acts like finally, retry/retryWhen can retry.",
+    "content": "How do you handle exceptions gracefully in Flow? What are the semantics and pitfalls of catch, onCompletion, and retry/retryWhen?",
+    "answer": "catch {} only captures exceptions from its upstream (before it), not downstream (including the collect body), so wrap collect in try/catch or move logic into onEach placed before catch. onCompletion is like finally — it runs on success or failure, and the cause parameter tells you whether it ended with an exception. retry(n) retries a fixed number of times; retryWhen { cause, attempt -> ... } decides per exception type and attempt count, often paired with delay for backoff. Note the flow terminates after catch; to continue, emitAll a fallback flow.",
+    "key": "android-079"
+  },
+  {
+    "category": "android",
+    "title": "What Is Flow Backpressure and How to Solve It",
+    "summary": "Production outpacing consumption causes backlog; solve with buffer/conflate/sampling.",
+    "content": "What is backpressure, and how does Kotlin Flow mitigate it?",
+    "answer": "Backpressure means upstream production outpaces downstream consumption, causing backlog or suspended producers. Because Flow is built on suspend functions it has cooperative backpressure naturally: emit suspends while downstream is not ready. Mitigations: buffer decouples producer/consumer for throughput; conflate drops intermediates, keeping only the latest; collectLatest cancels stale handling; sample/throttle down-samples; for unbounded high-frequency sources (sensors, logs) prefer conflate or sample. With SharedFlow, also configure onBufferOverflow so emit does not suspend and stall the producer.",
+    "key": "android-080"
+  },
+  {
+    "category": "android",
+    "title": "Converting Between Flow and LiveData",
+    "summary": "asLiveData() and asFlow(), plus lifecycle-aware collection.",
+    "content": "When a project uses both LiveData and Flow, how do you convert between them? What should you watch out for?",
+    "answer": "Flow → LiveData: flow.asLiveData(timeoutInMs) (lifecycle-livedata-ktx), which cancels upstream when there are no active observers. LiveData → Flow: liveData.asFlow() (optionally combined with flowWithLifecycle for lifecycle awareness). New projects should standardize on StateFlow + repeatOnLifecycle(Lifecycle.State.STARTED) or collectAsStateWithLifecycle, keeping lifecycle awareness at the collection side rather than in the data source. Note that asLiveData collects upstream on the main thread while there are active observers — do not feed it heavy work.",
+    "key": "android-081"
+  },
+  {
+    "category": "android",
+    "title": "Cold Flows Re-Run Production Logic on Every Collection",
+    "summary": "Two collect calls make flow{} run twice; use shareIn/stateIn to share.",
+    "content": "Why does collecting the same Flow twice run the upstream database query or network request twice? How do you avoid it?",
+    "answer": "A cold flow re-executes the production logic inside flow{} for every collection, with collectors fully independent. To share one execution among multiple collectors, promote it with stateIn (stateful) or shareIn (stateless), specifying a CoroutineScope (usually viewModelScope) and a started strategy (WhileSubscribed(5000)). Alternatively onEach{}.launchIn(scope) merely starts collection; the shared result still needs a StateFlow to carry it.",
+    "key": "android-082"
+  },
+  {
+    "category": "android",
+    "title": "onEach and launchIn Usage",
+    "summary": "onEach registers side effects; launchIn starts collection in a given scope.",
+    "content": "What does flow.onEach { }.launchIn(scope) mean, and how does it differ from using collect?",
+    "answer": "onEach runs a side effect for each emitted value without altering the flow. launchIn(scope) is shorthand for scope.launch { collect() }: it starts collection within the given scope and returns a cancellable Job. The difference from calling collect directly: collect is a suspend function that blocks the current coroutine until the flow completes, while launchIn launches a new coroutine and collects concurrently without blocking the caller. Typical usage: in a ViewModel init, sensorFlow.onEach { ... }.launchIn(viewModelScope).",
+    "key": "android-083"
+  },
+  {
+    "category": "android",
+    "title": "What Is Structured Concurrency",
+    "summary": "Coroutines must have a clear scope and parent-child hierarchy; cancelling a parent cascades to children.",
+    "content": "What is structured concurrency, what problem does it solve, and why is GlobalScope discouraged?",
+    "answer": "Structured concurrency requires every coroutine to launch inside a clear CoroutineScope, forming a parent-child Job tree: cancelling a parent cascades to all children; a parent finishes only after all children complete; exceptions propagate up through the scope. This prevents coroutine leaks and untraceable orphan tasks. GlobalScope is bound to the whole process, unaffected by component destruction, and easily leaks memory and keeps useless tasks running — prefer viewModelScope, lifecycleScope, or a custom scope cancelled in onCleared/onDestroy.",
+    "key": "android-084"
+  },
+  {
+    "category": "android",
+    "title": "Coroutine Cancellation Is Cooperative",
+    "summary": "Cancellation needs code cooperation: check isActive/ensureActive and release resources promptly.",
+    "content": "Why does a coroutine keep running after job.cancel()? How do you write cancellable coroutine code?",
+    "answer": "Cancellation is cooperative: cancel() only marks the Job as cancelling; the coroutine must respond at suspension points (delay/yield/withContext, etc.) or at explicit checks. Patterns: check isActive or call ensureActive() inside loops; periodically yield() in CPU-bound loops; release resources in try/finally or use{}; if finally needs to run suspend cleanup, wrap it in withContext(NonCancellable) { }. Also, calling a suspend function in an already-cancelled coroutine immediately throws CancellationException — that is normal flow and must not be swallowed.",
+    "key": "android-085"
+  },
+  {
+    "category": "android",
+    "title": "supervisorScope vs coroutineScope",
+    "summary": "coroutineScope cancels siblings together; supervisorScope isolates child failures.",
+    "content": "How do coroutineScope and supervisorScope differ, and when is each used?",
+    "answer": "Both suspend until all children finish. The difference is exception propagation: in coroutineScope, any child failure cancels the whole scope and its siblings (all-or-nothing) — right for batch tasks that must fully succeed. In supervisorScope, one child failing does not affect others; its exception must be handled by the child itself or a CoroutineExceptionHandler — right for independent parallel tasks (refreshing several modules at once). Note: supervisorScope only isolates downward cancellation; if the parent scope is cancelled, children are cancelled too.",
+    "key": "android-086"
+  },
+  {
+    "category": "android",
+    "title": "CoroutineExceptionHandler Boundaries",
+    "summary": "It only works on root launch coroutines; async failures cancel the parent scope and surface at await.",
+    "content": "Why doesn't a CoroutineExceptionHandler attached to a launch take effect in some cases? How does it combine with try/catch?",
+    "answer": "CoroutineExceptionHandler only handles uncaught exceptions in root coroutines (top-level, non-nested launch). A child coroutine delegates exceptions upward to its parent, so attaching a handler to a child launch is useless. For async, the exception is held by the Deferred and thrown at await(), but note that in an ordinary scope an async failure cancels the parent scope just like launch; only with a SupervisorJob (e.g. supervisorScope) does the failure leave siblings unaffected and surface solely at await — wrap await in try/catch. Recommended practice: handle business exceptions precisely with try/catch, and let CoroutineExceptionHandler be the last-resort logger that prevents silent crashes.",
+    "key": "android-087"
+  },
+  {
+    "category": "android",
+    "title": "launch vs async",
+    "summary": "launch returns a Job with no result; async returns a Deferred whose value comes from await.",
+    "content": "How do you choose between launch and async? How do their exception behaviors differ?",
+    "answer": "launch returns a Job for concurrency with no return value (updating a cache, writing a database). async returns a Deferred, and await() retrieves the result — good for parallel computation and aggregation (calling two endpoints simultaneously and merging). Exceptions: an uncaught exception in launch propagates immediately and can cancel the scope; in a SupervisorJob-backed scope (e.g. top-level async in viewModelScope), async stores the exception until await() is called — if never awaited, the exception is swallowed — whereas in an ordinary scope an async failure propagates immediately and cancels the scope, just like launch. Also, async starts with DEFAULT by default; pass LAZY to defer until await.",
+    "key": "android-088"
+  },
+  {
+    "category": "android",
+    "title": "withContext vs launch/async",
+    "summary": "withContext suspends the current coroutine and returns a result without creating new concurrency.",
+    "content": "Both withContext and async().await() can switch threads and return a result — how do you choose?",
+    "answer": "withContext suspends the current coroutine, executes the block on the given dispatcher, and returns its result without launching a new coroutine — lower overhead, suited to a single serial step (switch to IO to read the database, then back to Main). async launches a genuinely concurrent coroutine for multiple parallel tasks aggregated afterwards. Rule of thumb: one heavy operation → withContext; parallel work → several async + await; do not write async{}.await() without concurrency — that is just a roundabout withContext.",
+    "key": "android-089"
+  },
+  {
+    "category": "android",
+    "title": "runBlocking Usage and Risks",
+    "summary": "Blocks the current thread until the coroutine completes; only for main functions and tests.",
+    "content": "What does runBlocking do, and why is it discouraged in Android production code?",
+    "answer": "runBlocking starts a coroutine and blocks the current thread until it completes, mainly bridging suspend code in a main function or unit test. Risks: calling it on the main thread freezes the UI or triggers ANR; calling it inside an existing coroutine wastes threads and can deadlock; it breaks structured concurrency's cancellation semantics. On Android, to wait for a result use suspend functions + withContext, and in tests use runTest instead of runBlocking.",
+    "key": "android-090"
+  },
+  {
+    "category": "android",
+    "title": "Choosing Dispatchers: Main, IO, Default, Immediate",
+    "summary": "Main for UI, IO for blocking, Default for computation, Main.immediate avoids extra scheduling.",
+    "content": "Which tasks suit Dispatchers.Main, IO, Default, and Main.immediate?",
+    "answer": "Main: UI updates and light main-thread work. IO: blocking IO — network, files, databases — with an elastically growing pool. Default: CPU-bound computation, sorting, JSON parsing, sized to core count. Main.immediate: if already on the main thread it executes immediately without scheduling, saving one post — good for high-frequency calls like StateFlow updates. Rule of thumb: nothing blocking beyond a few milliseconds belongs on Main; avoid long CPU work on IO so it does not starve IO threads.",
+    "key": "android-091"
+  },
+  {
+    "category": "android",
+    "title": "Releasing Resources on Coroutine Cancellation",
+    "summary": "Use try/finally or use; where suspending cleanup is needed, wrap with withContext(NonCancellable).",
+    "content": "When a coroutine is cancelled, how do you ensure files, streams, and listeners are released correctly?",
+    "answer": "Put release logic in a finally block or use Closeable.use {} (which is try/finally internally). If finally must call a suspend function (e.g. flush and close a socket), wrap it in withContext(NonCancellable) because the coroutine is already cancelling and ordinary suspend calls would immediately throw CancellationException. Listeners/receivers belong in DisposableEffect or a flow's awaitClose so they unregister as soon as the scope ends.",
+    "key": "android-092"
+  },
+  {
+    "category": "android",
+    "title": "Mutex and Semaphore in Coroutines",
+    "summary": "Mutex is a suspending lock; Semaphore caps concurrency.",
+    "content": "How do you do mutual exclusion and concurrency limiting in coroutines, and why not synchronized?",
+    "answer": "Mutex is the coroutine lock: lock/unlock suspend instead of blocking the thread; use withLock {} to guard shared mutable state. Semaphore(permits) with withPermit {} caps how many coroutines run simultaneously — useful for throttling concurrent downloads/uploads. synchronized or ReentrantLock blocks threads and can starve the pool or deadlock in coroutines (especially on a single-threaded dispatcher). Note Mutex is not reentrant — locking twice deadlocks.",
+    "key": "android-093"
+  },
+  {
+    "category": "android",
+    "title": "repeatOnLifecycle and flowWithLifecycle",
+    "summary": "Automatically start/stop collection in the STARTED state, avoiding useless background work.",
+    "content": "Why not collect a Flow directly inside lifecycleScope.launch? What problem does repeatOnLifecycle solve?",
+    "answer": "lifecycleScope.launch { flow.collect {} } only stops at DESTROY — collection continues and updates the UI in the background, wasting resources or crashing. repeatOnLifecycle(Lifecycle.State.STARTED) starts collecting on entering the state and cancels/restarts around it, so work happens only while the UI is visible; flowWithLifecycle(lifecycle, state) is the operator wrapper. Recommended UI pattern: viewLifecycleOwner.lifecycleScope.launch { repeatOnLifecycle(STARTED) { vm.uiState.collect { } } }.",
+    "key": "android-094"
+  },
+  {
+    "category": "android",
+    "title": "What collectAsStateWithLifecycle Does",
+    "summary": "Collects Flow lifecycle-awarely in Compose, reducing needless recomposition.",
+    "content": "In Compose, how do collectAsState and collectAsStateWithLifecycle differ?",
+    "answer": "collectAsState keeps collecting for as long as the composition exists — even in the background — causing background recompositions and resource consumption. collectAsStateWithLifecycle (androidx.lifecycle.compose) is built on repeatOnLifecycle: by default it collects only in STARTED, stops in the background, and retains the last value for display. Standardize on collectAsStateWithLifecycle in new projects, especially for high-frequency flows from network or databases.",
+    "key": "android-095"
+  },
+  {
+    "category": "android",
+    "title": "Unit Testing Flows",
+    "summary": "runTest controls virtual time; Turbine asserts emission sequences.",
+    "content": "How do you unit test Flow and coroutine code? How are runTest and Turbine used?",
+    "answer": "Use kotlinx-coroutines-test's runTest: it schedules on virtual time, delay advances instantly, tests need no real waiting, and it detects leaked unfinished coroutines. Replace the Main dispatcher with StandardTestDispatcher or UnconfinedTestDispatcher (Dispatchers.setMain). Turbine offers flow.test { assertEquals(a, awaitItem()); awaitComplete() } to assert emission sequences and completion/exceptions. Note StateFlow deduplication breaks assertions on equal values — test the data before distinctUntilChanged or use Turbine's expectMostRecentItem.",
+    "key": "android-096"
+  },
+  {
+    "category": "android",
+    "title": "viewModelScope and When It Cancels",
+    "summary": "Bound to the ViewModel lifecycle, auto-cancelled in onCleared, main thread by default.",
+    "content": "What is viewModelScope, which thread does it run on by default, and when is it cancelled?",
+    "answer": "viewModelScope is the ViewModel's built-in CoroutineScope using SupervisorJob + Dispatchers.Main.immediate, auto-cancelling all children in onCleared() to prevent leaks. It defaults to the main thread, so heavy work must switch internally with withContext(Dispatchers.IO) or move upstream with flowOn(IO). Because it is a SupervisorJob, child failures do not affect each other — but that also means exceptions do not propagate automatically, so handle them where they matter.",
+    "key": "android-097"
+  },
+  {
+    "category": "android",
+    "title": "SavedStateHandle Usage and Limits",
+    "summary": "Small key-value state restored after process death; supports StateFlow wrapping.",
+    "content": "What can SavedStateHandle store? Is it right for large data? How does it work with StateFlow?",
+    "answer": "SavedStateHandle is a key-value container bound to the ViewModel whose data is written into the Activity's saved instance state and restored when the system kills and recreates the process (the Bundle mechanism). It suits small, simple data: filter conditions, current page, input drafts, a detail ID. Not suitable: large lists, Bitmaps, or anything near the Bundle cap (~1MB; aim for tens of KB). Usage: val q = savedStateHandle.getStateFlow(key, initial) gives an observable StateFlow directly; write with savedStateHandle[key] = value.",
+    "key": "android-098"
+  },
+  {
+    "category": "android",
+    "title": "ViewModel Constructor Parameters and Creation",
+    "summary": "Use a Factory or Hilt injection; never new ViewModel().",
+    "content": "How do you create a ViewModel that needs a Repository or other parameters, and why can't you just instantiate it?",
+    "answer": "A directly instantiated ViewModel never enters the ViewModelStore, so it is lost on configuration change. Correct approaches: implement ViewModelProvider.Factory and construct with injected dependencies in create(); with Hilt, annotate the constructor with @Inject and the Activity/Fragment with @AndroidEntryPoint so Hilt generates the factory; in Compose use hiltViewModel(). You can also use creationExtras with the create(modelClass, extras) overload to read Application, SavedStateHandle, and other defaults.",
+    "key": "android-099"
+  },
+  {
+    "category": "android",
+    "title": "LiveData vs StateFlow Selection",
+    "summary": "Prefer StateFlow in new projects: coroutine ecosystem, rich operators, testable.",
+    "content": "How should you choose between LiveData and StateFlow? Does LiveData still have value?",
+    "answer": "StateFlow advantages: part of the coroutine ecosystem with rich operators (map/combine/debounce), reusable in pure Kotlin/multiplatform without Android, no InstantTaskExecutorRule needed in tests, and an explicit initial value. LiveData advantages: inherently lifecycle-safe, Java-friendly, and simple with DataBinding. Conclusion: new projects (especially Compose/KMP) should use StateFlow + collectAsStateWithLifecycle; legacy or pure Java/DataBinding modules can keep LiveData. asLiveData/asFlow enable gradual migration.",
+    "key": "android-100"
+  },
+  {
+    "category": "android",
+    "title": "Lifecycle Events and States",
+    "summary": "Events are time points, States are ranges; after ON_CREATE the state is CREATED.",
+    "content": "What is the relationship between Event and State in Lifecycle? How do custom components observe the lifecycle?",
+    "answer": "Lifecycle uses Events (ON_CREATE/ON_START/ON_RESUME/ON_PAUSE/ON_STOP/ON_DESTROY — time points) to drive States (INITIALIZED/CREATED/STARTED/RESUMED/DESTROYED — ranges). For example ON_START raises the state to STARTED, and ON_STOP drops it back to CREATED. Custom components can implement DefaultLifecycleObserver and register with lifecycle.addObserver(this), starting and stopping work in onStart/onStop; or use flowWithLifecycle. Check visibility with currentState.isAtLeast(STARTED).",
+    "key": "android-101"
+  },
+  {
+    "category": "android",
+    "title": "WorkManager Applicable Scenarios",
+    "summary": "Deferrable but reliable background tasks; guaranteed across process death and reboots.",
+    "content": "What is WorkManager for, and how does it differ from plain coroutines or a foreground service?",
+    "answer": "WorkManager handles deferrable background work that must be reliable: log uploads, data sync, periodic backups, image compression + upload. It persists work to a database, executes it even after app exit or device reboot, and supports constraints (network, charging, idle) and retry backoff. Versus coroutines: coroutines die with the process and have no constraint support. Versus a foreground service: foreground services target user-visible immediate work (music, navigation) at higher battery cost. Long-running Workers should call setForegroundAsync to promote themselves. The minimum periodic interval is 15 minutes.",
+    "key": "android-102"
+  },
+  {
+    "category": "android",
+    "title": "WorkManager Constraints, Chains, and Unique Work",
+    "summary": "Constraints define conditions; beginWith/then build chains; enqueueUniqueWork dedupes.",
+    "content": "How do you define WorkManager trigger conditions, build work chains, and avoid duplicate enqueues?",
+    "answer": "Use Constraints.Builder() with setRequiredNetworkType(UNMETERED/CONNECTED), setRequiresCharging, setRequiresDeviceIdle, setRequiresStorageNotLow, then attach via WorkRequest.setConstraints; set backoff with setBackoffCriteria(EXPONENTIAL/LINEAR, duration). Chains: workManager.beginWith(listOf(a, b)).then(c).enqueue() — any predecessor failure fails the rest. Dedup with enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE/APPEND/KEEP, request). Observe results via getWorkInfoByIdLiveData/Flow, collecting lifecycle-awarely in the UI layer.",
+    "key": "android-103"
+  },
+  {
+    "category": "android",
+    "title": "Room Core Components and Compile-Time Validation",
+    "summary": "The Entity/Dao/Database trio; SQL mistakes fail at compile time.",
+    "content": "What parts make up Room? What advantages does it have over using SQLiteOpenHelper directly?",
+    "answer": "Room consists of @Entity (table structure), @Dao (data access with @Insert/@Update/@Delete/@Query/@Transaction), and @Database (the RoomDatabase holder with version and entity list), with implementations generated via KSP/apt. Advantages: SQL is validated at compile time (wrong table/column names fail the build), no boilerplate Cursor code, native support for suspend coroutines and Flow/paging, built-in migrations and type converters (@TypeConverter). It also integrates well with Paging, LiveData, and KMP (BundledSQLiteDriver).",
+    "key": "android-104"
+  },
+  {
+    "category": "android",
+    "title": "Room Database Migration",
+    "summary": "Skipping the version bump crashes; hand-write Migration SQL or use autoMigration.",
+    "content": "How do you migrate Room schemas on upgrade, and what is the risk of fallbackToDestructiveMigration?",
+    "answer": "After bumping the @Database version you must supply a Migration: addMigrations(object : Migration(1, 2) { override fun migrate(db: SupportSQLiteDatabase) { db.execSQL(ALTER TABLE ...) } }). Simple column adds/renames can use @AutoMigration(from=1, to=2) (requires exportSchema=true and schema history). fallbackToDestructiveMigration wipes and recreates the database when migration is impossible — all user data is lost; use it only in development or for rebuildable cache data. Production needs complete migration paths and migration tests.",
+    "key": "android-105"
+  },
+  {
+    "category": "android",
+    "title": "Room Transactions and Relation Queries",
+    "summary": "@Transaction guarantees atomicity; @Relation/@Embedded/JOIN handle associations.",
+    "content": "How do you make multiple Room operations atomic? How do you query one-to-many relations?",
+    "answer": "Annotate DAO methods with @Transaction and Room wraps the body in a transaction — good for delete-then-insert, batch writes, or calling other DAO methods; db.withTransaction {} gives manual control. Relations: @Embedded flattens nested object fields; @Relation(parentColumn, entityColumn) queries one-to-many/one-to-one (returns a wrapper with a list; note it issues a separate query, not a JOIN); for complex cases write JOIN SQL into a result data class; many-to-many needs a join table + two @Relations or a JOIN. Note that methods using @Relation should be annotated with @Transaction to keep the multiple queries consistent.",
+    "key": "android-106"
+  },
+  {
+    "category": "android",
+    "title": "Room with Paging and Prepackaged Databases",
+    "summary": "PagingSource comes straight from the DAO; createFromAsset preloads initial data.",
+    "content": "How does Room work with Paging 3? How do you ship an existing db file with the app?",
+    "answer": "Return PagingSource<Int, Entity> from a DAO: @Query(SELECT * FROM t WHERE ... ORDER BY id) fun pagingSource(): PagingSource<Int, T>; Paging 3 pages by key automatically and invalidates/refreshes on data changes (Room's observable queries drive invalidation). Prepackaging: Room.databaseBuilder(...).createFromAsset(databases/init.db) (or createFromFile) copies the database from assets on first install; the prepackaged schema must match the entities exactly (indexes included) or validation fails.",
+    "key": "android-107"
+  },
+  {
+    "category": "android",
+    "title": "DataStore vs SharedPreferences",
+    "summary": "DataStore is the modern, async, transactional, type-safe, fault-tolerant replacement.",
+    "content": "Why migrate from SharedPreferences to DataStore, and what advantages does DataStore have?",
+    "answer": "SharedPreferences' apply is async but commit blocks the main thread; get can stall waiting for loads; there is no type safety, no error signaling, and cross-process behavior is unreliable. DataStore is built on coroutine Flow: all operations run on Dispatchers.IO and are naturally async; updates happen transactionally (atomic read-modify-write) with consistency guarantees; it supports migration from SP (SharedPreferencesMigration); Proto DataStore adds protobuf type safety. The cost: no synchronous reads — callers must use suspend or Flow collection.",
+    "key": "android-108"
+  },
+  {
+    "category": "android",
+    "title": "Preferences DataStore vs Proto DataStore",
+    "summary": "Use Preferences for key-value cases; Proto for structured, cross-platform sharing.",
+    "content": "How do you choose between the two DataStore implementations?",
+    "answer": "Preferences DataStore stores key-value pairs (like SP) without a predefined schema — good for small configs, toggles, and user preferences. Proto DataStore uses protobuf-defined structures: you write a .proto and a Serializer, gaining compile-time type safety and defaults — good for structured user profiles and multi-field consistent reads/writes, with schemas shareable across backend/multiplatform. Rule: simple toggles → Preferences; complex objects or needing type safety and schema evolution → Proto. Both should be created once via the dataStore delegate to avoid multiple instances.",
+    "key": "android-109"
+  },
+  {
+    "category": "android",
+    "title": "Navigation Component and the Back Stack",
+    "summary": "The nav graph manages destinations; popUpTo/inclusive control stack behavior.",
+    "content": "How do you control the back stack in the Navigation component? What are popUpTo and launchSingleTop?",
+    "answer": "Navigation manages destinations and transitions through a nav graph (nav_graph.xml or a Compose NavHost). Back-stack control: app:popUpTo (or popUpTo) pops up to a given destination, and inclusive=true also pops that destination itself; launchSingleTop=true avoids recreating the destination if it is already on top (pair with saveState/restoreState to keep scroll positions); navigate(destination, navOptions { popUpTo(route) { inclusive = true } }) clears the login screen after login. Deep links use the deepLink attribute or the composable's deepLinks parameter.",
+    "key": "android-110"
+  },
+  {
+    "category": "android",
+    "title": "Single Activity and Type-Safe Navigation",
+    "summary": "One Activity hosts all screens; Compose favors @Serializable route objects.",
+    "content": "Why is Single Activity architecture recommended, and how does Compose Navigation's type-safe routing work?",
+    "answer": "Single Activity keeps all screen transitions inside one Activity, avoiding multi-Activity launch overhead, transition flashes, and complex state passing; with the Navigation component you get unified back stack, deep links, and transition animations, with Fragments/Composables as screen units and naturally scoped ViewModels. Compose Navigation 2.8+ supports type safety: define @Serializable data class Detail(val id: Long), declare composable<Detail> { backStackEntry -> val args = backStackEntry.toRoute<Detail>() }, and navigate with navController.navigate(Detail(1)) — no string concatenation or parsing bugs.",
+    "key": "android-111"
+  },
+  {
+    "category": "android",
+    "title": "Paging 3 Components and Usage",
+    "summary": "PagingSource fetches, RemoteMediator combines network+local, PagingConfig configures.",
+    "content": "What parts make up Paging 3, and how do you implement network + database cached paging?",
+    "answer": "Core parts: PagingSource (loads one page by key, returning LoadResult.Page; Room DAOs can return it directly), Pager(PagingConfig(pageSize, prefetchDistance, enablePlaceholders), pagingSourceFactory), PagingData (consumed in UI via collectAsLazyPagingItems / LazyPagingItems), and RemoteMediator (writes network data into the database as the single source of truth, implementing load(LoadType) and initialize). Recommended architecture: RemoteMediator pulls from network into Room, PagingSource only reads local — offline-friendly and consistent by design. On the UI side use loadState for first-load loading, error retry, and end-of-list states.",
+    "key": "android-112"
+  },
+  {
+    "category": "android",
+    "title": "Hilt Core Annotations and Scopes",
+    "summary": "@HiltAndroidApp/@AndroidEntryPoint/@Inject/@Module/@Provides/@Singleton.",
+    "content": "What are Hilt's common annotations? How do @Singleton and @ActivityScoped differ?",
+    "answer": "@HiltAndroidApp marks the Application and generates the component; @AndroidEntryPoint injects Activity/Fragment/View/Service; @Inject constructor declares constructor injection; @Module + @Provides (or @Binds) supply interfaces/third-party classes; @Singleton is an Application-level singleton, @ActivityRetainedScoped survives configuration changes but dies with the Activity, @ActivityScoped/@FragmentScoped follow their components, @ViewModelScoped follows the ViewModel. Principle: use the smallest scope that meets the need; stateless utilities use Singleton; never put Activity-scoped objects in a Singleton or you leak.",
+    "key": "android-113"
+  },
+  {
+    "category": "android",
+    "title": "Hilt Multiple Implementations (Qualifier and Named)",
+    "summary": "Distinguish multiple instances of one type with @Qualifier; use @Binds for interface implementations.",
+    "content": "When one interface has multiple implementations, how does Hilt pick which one to inject?",
+    "answer": "Define custom qualifiers: @Qualifier @Retention(AnnotationRetention.BINARY) annotation class IoDispatcher, then provide with @Provides @IoDispatcher fun provideIo(): CoroutineDispatcher = Dispatchers.IO, and inject with @IoDispatcher val io: CoroutineDispatcher. Simple cases can use @Named(io). For a one-to-one interface/implementation, @Binds abstract fun bind(impl: Impl): Api is more efficient (no method body). Qualifiers also distinguish OkHttp instances, different BaseUrls, or test vs production implementations (swap modules with @TestInstallIn).",
+    "key": "android-114"
+  },
+  {
+    "category": "android",
+    "title": "Choosing Between Hilt, Koin, and Manual DI",
+    "summary": "Hilt is compile-time safe and official; Koin is lighter at runtime; small projects can hand-roll DI.",
+    "content": "How should dependency injection be chosen on Android? What are Hilt's and Koin's strengths and weaknesses?",
+    "answer": "Hilt (built on Dagger) generates code at compile time — type errors fail the build, startup has no reflection overhead, and it integrates deeply with Jetpack (ViewModel, WorkManager, Compose) as the official recommendation; downsides are many concepts, slightly slower builds, and a steep learning curve. Koin is a pure Kotlin runtime service locator — concise API, quick to adopt, no code generation — but errors only appear at runtime, and a growing dependency graph slows startup and debugging. KMP projects cannot use Hilt; choose Koin/Kodein or hand-written constructor injection (like this project's AppContainer).",
+    "key": "android-115"
+  },
+  {
+    "category": "android",
+    "title": "What Problem App Startup Solves",
+    "summary": "Unifies ContentProvider initialization, reducing startup cost.",
+    "content": "Why use App Startup, and how does it optimize cold start?",
+    "answer": "Many libraries (WorkManager, Lifecycle, Firebase) auto-initialize via their own ContentProviders; each Provider adds an IPC and class-loading cost, slowing cold start. App Startup provides a single InitializationProvider that merges multiple initializers into one ContentProvider; each library implements Initializer<T> and declares ordering via dependencies(). Components that do not need auto-init can be removed in the manifest with meta-data + tools:node=remove and called lazily via AppInitializer.initializeComponent().",
+    "key": "android-116"
+  },
+  {
+    "category": "android",
+    "title": "CameraX Basics",
+    "summary": "Preview/ImageCapture/ImageAnalysis use cases bound to the lifecycle.",
+    "content": "How do you implement preview, photo capture, and image analysis with CameraX?",
+    "answer": "CameraX abstracts camera capabilities into use cases: Preview (renders via PreviewView's SurfaceProvider), ImageCapture (takePicture(outputOptions, executor, callback) writes to a file or stream), ImageAnalysis (frame-by-frame analysis with ML Kit/barcode scanning; call image.close() when done or later frames stall). Usage: get the provider with ProcessCameraProvider.getInstance(context), unbindAll(), then bindToLifecycle(lifecycleOwner, cameraSelector, preview, imageCapture, analysis) — lifecycle and device compatibility handled automatically. Switch front/back with CameraSelector; zoom via camera.cameraControl.setZoomRatio.",
+    "key": "android-117"
+  },
+  {
+    "category": "android",
+    "title": "Fragment Result API and ViewBinding",
+    "summary": "Pass results with setFragmentResultListener; ViewBinding replaces findViewById.",
+    "content": "How do you return results between Fragments? What advantages does ViewBinding have over findViewById?",
+    "answer": "Fragment Result API: the target registers parentFragmentManager.setFragmentResultListener(key, lifecycleOwner) { key, bundle -> }, and the source sends with setFragmentResult(key, bundle); results are cleaned up automatically with the lifecycle, replacing the deprecated setTargetFragment/onActivityResult, and it works between Fragments without routing through the Activity. ViewBinding generates a binding class per layout with type-safe, null-safe references (fragment_main.xml → FragmentMainBinding), avoiding findViewById casts and NPEs, and coexists with DataBinding; in a Fragment, null out binding in onDestroyView to prevent leaks.",
+    "key": "android-118"
+  },
+  {
+    "category": "android",
+    "title": "RecyclerView with ListAdapter + DiffUtil",
+    "summary": "Recycles ViewHolders; DiffUtil computes minimal changes; avoid notifyDataSetChanged.",
+    "content": "What advantages does RecyclerView have over ListView? How do ListAdapter and DiffUtil work?",
+    "answer": "RecyclerView enforces ViewHolder recycling and supports layout managers (linear/grid/staggered), ItemAnimator, ItemDecoration, and partial refreshes; ListView's recycling is lax and its features limited. ListAdapter uses AsyncListDiffer to run DiffUtil on a background thread, diffing old and new lists and dispatching only necessary insert/remove/change notifications — avoiding the full rebind and flicker of notifyDataSetChanged. Implement DiffUtil.ItemCallback's areItemsTheSame (identity) and areContentsTheSame (content). Note: submitList with the same instance triggers no computation — pass a new list object; payloads enable partial binding.",
+    "key": "android-119"
+  },
+  {
+    "category": "android",
+    "title": "Activity Result API",
+    "summary": "registerForActivityResult replaces onActivityResult — type-safe and lifecycle-safe.",
+    "content": "How do you request permissions and launch system screens with the new API, and why is it better than onActivityResult?",
+    "answer": "Register with registerForActivityResult(contract, callback) at Fragment/Activity creation (before STARTED) to get an ActivityResultLauncher, then trigger with launcher.launch(input). Built-in contracts: RequestPermission(), RequestMultiplePermissions(), TakePicture(), GetContent(), StartActivityForResult(). Advantages: the callback is lifecycle-bound and re-registered automatically after process death and recreation; no requestCode branching hell; contracts are type-safe. Note register must be called before CREATED, or you get LifecycleOwners must call register before they are STARTED.",
+    "key": "android-120"
+  },
+  {
+    "category": "android",
+    "title": "Notification Channels and Adaptation",
+    "summary": "Since Android 8.0 a Channel is mandatory; importance is user-controlled.",
+    "content": "Why don't notifications show after Android 8.0, and how do you send them correctly?",
+    "answer": "Since Android 8.0 (API 26) every notification must belong to a NotificationChannel or it will not display. Create with NotificationChannel(id, name, IMPORTANCE_HIGH/DEFAULT/LOW) and notificationManager.createNotificationChannel(channel) (idempotent; only the first call takes effect — afterwards only the user can change settings). Send with NotificationCompat.Builder(context, CHANNEL_ID); Android 13 (API 33) also requires the runtime POST_NOTIFICATIONS permission. Messaging apps use IMPORTANCE_HIGH with setFullScreenIntent/foreground service; marketing notifications use LOW to avoid disruption.",
+    "key": "android-121"
+  },
+  {
+    "category": "android",
+    "title": "SplashScreen API and Cold-Start Optimization",
+    "summary": "The official splash API plus avoiding heavy Application work.",
+    "content": "How do you implement a compliant splash screen? Which areas are usually optimized for cold start?",
+    "answer": "Android 12+ enforces a system SplashScreen: use the core-splashscreen library, configure windowSplashScreenBackground/AnimatedIcon in the theme, call installSplashScreen() before setContentView, keep it on screen with setKeepOnScreenCondition { !ready } until first-screen data is ready, and customize the exit animation. Cold-start optimization: lazy-load third-party SDKs or move them to a background thread (merge Providers with App Startup), slim down Application.onCreate, defer non-first-screen initialization, use Baseline Profiles for execution speed, avoid first-screen image decoding and overdraw, and quantify with Macrobenchmark.",
+    "key": "android-122"
+  },
+  {
+    "category": "android",
+    "title": "ConstraintLayout and MotionLayout",
+    "summary": "Flatten hierarchies for complex layouts; MotionLayout for interactive animation.",
+    "content": "What does ConstraintLayout offer over nested LinearLayouts, and what is MotionLayout good for?",
+    "answer": "ConstraintLayout describes positioning via constraints, flattening multi-level nesting into one layer and significantly reducing measure/layout passes; it supports Guideline, Barrier, Chain, Group, percentages, and gone constraints — the first choice for complex screens. MotionLayout is a ConstraintLayout subclass: MotionScene describes start/end ConstraintSets and Transitions, and gestures (OnSwipe) can drive layout animation — good for draggable detail pages, collapsing headers, and onboarding animations. In Compose these needs map to Layout/ConstraintLayout-Compose and gestures + animate*AsState.",
+    "key": "android-123"
+  },
+  {
+    "category": "android",
+    "title": "Baseline Profiles and Benchmarking",
+    "summary": "Precompiles hot code paths, significantly improving startup and first-screen performance.",
+    "content": "What is a Baseline Profile, why does it speed up startup, and how is it generated?",
+    "answer": "The Android runtime runs code interpreted + JIT by default, compiling hot paths over time. A Baseline Profile is a list of hot methods/classes shipped with the APK that the system AOT-compiles at install time, avoiding interpreter/JIT overhead at startup — official numbers show roughly 30% better startup and first-screen performance. Generation: run key user journeys with BaselineProfileGenerator (Macrobenchmark + androidx.benchmark.macro) on a device/emulator, and put the resulting baseline-prof.txt into app/src/main for AGP to package; Macrobenchmark also provides regression tests for startup and scroll frame rates (FrameTimingMetric).",
+    "key": "android-124"
+  },
+  {
+    "category": "android",
+    "title": "@Composable and Recomposition",
+    "summary": "Composable functions describe UI; when state changes, the framework smartly re-runs affected parts.",
+    "content": "What is @Composable? When does recomposition happen, and how does it differ from View's invalidate?",
+    "answer": "@Composable marks functions that describe UI; the Compose compiler rewrites them at compile time to take a Composer parameter and inserts grouping plus state read/write records. When a State the function reads changes, Compose re-executes only the minimal scope that read that state (recomposition) and skips the rest — unlike View's manual invalidate/requestLayout, Compose is declarative with smart minimization. Note: recomposition can be frequent and concurrent, so composable functions must be idempotent, side-effect free, and order-independent; side effects belong in Effect APIs.",
+    "key": "android-125"
+  },
+  {
+    "category": "android",
+    "title": "remember, mutableStateOf, and State Hoisting",
+    "summary": "remember preserves objects across recompositions; State changes drive recomposition; hoist state to callers.",
+    "content": "How do you preserve UI state in Compose? What is state hoisting?",
+    "answer": "mutableStateOf(value) creates observable state: reading it subscribes automatically and writing triggers recomposition; remember { mutableStateOf(x) } keeps it across recompositions (otherwise it resets every time); the by delegate avoids .value. State hoisting moves state out of a composable into its caller, making the component stateless (value in, onValueChange out) — single source of truth, reusable, testable, previewable. Principle: place state at the lowest common ancestor of everything that needs it, and keep UI elements stateless.",
+    "key": "android-126"
+  },
+  {
+    "category": "android",
+    "title": "rememberSaveable vs remember",
+    "summary": "rememberSaveable survives configuration changes and process recreation.",
+    "content": "Does remember-preserved state survive a screen rotation? How does rememberSaveable fix that?",
+    "answer": "remember only survives recompositions; when the Activity is recreated (rotation, dark mode) the composition tree is rebuilt and remember content is lost. rememberSaveable writes values into a Bundle (via SaveableStateRegistry) and restores them after configuration changes or even process death; it supports primitives, Bundle-storable types, and Parcelable/Serializable; custom types need a Saver (or mapSaver/listSaver). Do not store large data (Bitmaps, long lists) — that belongs in a ViewModel or a database; LazyColumn's scroll position is already saved by rememberLazyListState.",
+    "key": "android-127"
+  },
+  {
+    "category": "android",
+    "title": "What derivedStateOf Does",
+    "summary": "Derives high-frequency state into a low-frequency result, avoiding excess recomposition.",
+    "content": "What is derivedStateOf for, and how is it different from computing inline in composition?",
+    "answer": "derivedStateOf creates a derived state that only notifies subscribers to recompose when the computed result actually changes, lowering recomposition frequency. Typical case: derive a show-back-to-top boolean from scroll position (showButton = remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }) — the index changes constantly during scrolling, but the button only recomposes when it flips true/false. Computing the expression inline in composition would recalculate on every external recomposition with no dedup. Note the source must be a State or derivedStateOf is meaningless, and do not abuse it as a general cache.",
+    "key": "android-128"
+  },
+  {
+    "category": "android",
+    "title": "LaunchedEffect, DisposableEffect, and SideEffect",
+    "summary": "Safely run coroutines, cleanup-needing side effects, and state sync to the outside within composition.",
+    "content": "How do Compose's various Effects differ, and which scenarios fit each?",
+    "answer": "LaunchedEffect(key1, ...): launches a coroutine inside composition, cancelling and restarting when the key changes and auto-cancelling on leaving composition — for one-shot animations, first-screen requests, and collecting Flows (collect suspends, which fits here). DisposableEffect(key): side effects needing cleanup — unregister listeners and release resources in onDispose { }; cleanup runs when the key changes or composition exits. SideEffect: runs after every successful recomposition to sync Compose state with non-Compose objects (status bar color, analytics); no cleanup. Also rememberUpdatedState keeps lambdas fresh so effects need not restart.",
+    "key": "android-129"
+  },
+  {
+    "category": "android",
+    "title": "rememberCoroutineScope and produceState",
+    "summary": "Launch coroutines from callbacks; convert external async sources into Compose State.",
+    "content": "Why can't you call a suspend function directly in onClick? How is rememberCoroutineScope used? And produceState?",
+    "answer": "onClick is not a coroutine scope, and suspend functions can only be called from coroutines — so use val scope = rememberCoroutineScope() and scope.launch { ... } inside the callback; this scope is tied to the composition and cancels automatically on exit, fitting event-driven one-shot tasks (submit on click, show Snackbar). produceState launches a coroutine during composition and exposes the result as State: val uiState by produceState(initial, key) { value = repo.load() } — good for bridging non-Flow async APIs (callbacks, suspend) into state; if the source is already a Flow, collectAsStateWithLifecycle is more direct.",
+    "key": "android-130"
+  },
+  {
+    "category": "android",
+    "title": "snapshotFlow and rememberUpdatedState",
+    "summary": "Convert Compose State into Flow; keep long-lived effects calling the latest callback.",
+    "content": "What problems do snapshotFlow and rememberUpdatedState solve?",
+    "answer": "snapshotFlow { state.value } converts Compose State changes into a cold flow so Flow operators like debounce, distinctUntilChanged, and filter apply — commonly used to turn scroll positions or text input into a debounced stream. rememberUpdatedState(value) returns a State that always holds the newest value; inside LaunchedEffect/DisposableEffect, when the effect should not restart on lambda change but still needs to call the latest callback (e.g. calling onTimeout after a delay), wrap the value to avoid capturing a stale lambda.",
+    "key": "android-131"
+  },
+  {
+    "category": "android",
+    "title": "Why Modifier Chain Order Matters",
+    "summary": "Modifiers apply outside-in; different orders produce different results.",
+    "content": "What is the difference between Modifier.padding().size() and Modifier.size().padding()?",
+    "answer": "A Modifier chain wraps in order — each modifier defines the bounds for the next. padding(16.dp).size(100.dp): 16dp padding outside first, then the content area is 100dp, total 132dp. size(100.dp).padding(16.dp): the whole is fixed at 100dp first, then 16dp padding inside leaves only 68dp of content. Similarly, clickable after padding means the click area is content-only; before padding includes the padding area. background follows the same rule. Mental model: Modifiers nest like dolls from outside in.",
+    "key": "android-132"
+  },
+  {
+    "category": "android",
+    "title": "Custom Layout and Intrinsic Measurement",
+    "summary": "The Layout composable places children yourself; IntrinsicSize supports single-pass intrinsic sizing.",
+    "content": "How do you implement custom layouts in Compose? What is IntrinsicSize for?",
+    "answer": "Use Layout(content) { measurables, constraints -> val placeables = measurables.map { it.measure(constraints) }; layout(width, height) { placeables.forEach { it.placeRelative(x, y) } } } to decide measurement constraints and placement yourself (e.g. custom flow tags, waterfall layouts). SubcomposeLayout lets you measure part of the content before deciding the rest (the basis of BoxWithConstraints). Intrinsic measurement (IntrinsicSize.Min/Max): ask children for their intrinsic size at a given width/height before real measurement — used, for example, to align a divider's height with the tallest child; corresponds to Modifier.height(IntrinsicSize.Min) and the minIntrinsicWidth implementations in custom Layouts.",
+    "key": "android-133"
+  },
+  {
+    "category": "android",
+    "title": "LazyColumn vs Column + verticalScroll",
+    "summary": "LazyColumn composes only visible items and suits long lists; Column composes everything at once.",
+    "content": "When must you use LazyColumn? What goes wrong with Column plus scrolling?",
+    "answer": "LazyColumn composes and measures only the visible (and prefetched) items, recycling as you scroll — memory and first-frame time stay roughly independent of data size; it supports contentPadding, item/items, key, contentType, stickyHeader, and animateItemPlacement. Column + verticalScroll(rememberScrollState()) composes and measures every child at once — even moderately large data janks or OOMs, and there is no recycling or positioning. So always use the Lazy family for long/unknown-length lists; Column scrolling is fine only for very few items (a settings page with dozens at most).",
+    "key": "android-134"
+  },
+  {
+    "category": "android",
+    "title": "LazyColumn key and contentType",
+    "summary": "key keeps state correctly reused across insert/delete/move; contentType raises recycling hit rates.",
+    "content": "Why pass a key to LazyColumn's items? What does contentType do?",
+    "answer": "key uniquely identifies an item: on insert/delete/reorder, Compose uses the key to move composition and state correctly (otherwise, after deleting item 3, old item 4 reuses item 3's remember state — misplaced input text, broken animations); use a stable unique value (data ID), never the index. contentType declares the item type so Compose only reuses composition slots among the same type — for mixed layouts (text items/image items/ad items) it significantly raises reuse hit rates and cuts recomposition and memory. Provide both explicitly.",
+    "key": "android-135"
+  },
+  {
+    "category": "android",
+    "title": "rememberLazyListState and Scroll Control",
+    "summary": "Holds scroll position; supports listening and programmatic scrolling.",
+    "content": "How do you observe list scroll position and implement scroll-to-top or scroll-to-item?",
+    "answer": "val listState = rememberLazyListState() passed to LazyColumn; read firstVisibleItemIndex, firstVisibleItemScrollOffset, and layoutInfo for positions; wrap reactive checks in derivedStateOf to avoid per-frame recomposition. Programmatic scrolling must run in a coroutine: scope.launch { listState.animateScrollToItem(0) } or scrollToItem(index) (animated vs instant). With LaunchedEffect you can position on screen entry; pagination can trigger when layoutInfo.visibleItemsInfo.lastOrNull()?.index nears the bottom. Scroll position is saved across configuration changes automatically.",
+    "key": "android-136"
+  },
+  {
+    "category": "android",
+    "title": "LazyVerticalGrid, Staggered Grid, and Pager",
+    "summary": "Grids with LazyVerticalGrid, waterfalls with StaggeredGrid, paging with Pager.",
+    "content": "How do you implement grids, waterfall layouts, and horizontal paging in Compose?",
+    "answer": "Grid: LazyVerticalGrid(columns = GridCells.Fixed(2) or GridCells.Adaptive(minSize = 120.dp)) filled with items, spacing via verticalArrangement/horizontalArrangement. Waterfall: LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(2)) (foundation 1.5+) with per-item auto heights. Paging: HorizontalPager/VerticalPager(state = rememberPagerState { pageCount }, beyondViewportPageCount = 1) with dynamic pageCount updates and animateScrollToPage; commonly synced with TabRow (scroll pages on tab clicks via rememberCoroutineScope, sync selection via derivedStateOf).",
+    "key": "android-137"
+  },
+  {
+    "category": "android",
+    "title": "Scaffold and Snackbar",
+    "summary": "Provides a standard page skeleton and Snackbar host; supply a coroutine scope to show them.",
+    "content": "How do you build a screen with Scaffold in Compose? How are Snackbars shown and dismissed?",
+    "answer": "Scaffold provides slots for topBar (TopAppBar/CenterAlignedTopAppBar), bottomBar, floatingActionButton (automatically avoiding the bottomBar), snackbarHost, and content, computing paddingValues for the content area (always apply it, or the TopAppBar covers your content). Snackbar: val hostState = remember { SnackbarHostState() }, Scaffold(snackbarHost = { SnackbarHost(hostState) }), then call hostState.showSnackbar(message, actionLabel) in a coroutine — it returns SnackbarResult.ActionPerformed/Dismissed so you can implement undo-delete. Note showSnackbar is a suspend function and cannot be called from an ordinary callback.",
+    "key": "android-138"
+  },
+  {
+    "category": "android",
+    "title": "MaterialTheme and Theme Customization",
+    "summary": "Unify visuals via colorScheme, typography, shapes; pass down through CompositionLocal.",
+    "content": "How do you unify an app's theme in Compose? What are Material3's ColorScheme roles?",
+    "answer": "MaterialTheme(colorScheme = ..., typography = ..., shapes = ...) provides theme values down the tree via CompositionLocal, and components default to MaterialTheme.colorScheme. Material3 uses role-based color: primary/onPrimary/primaryContainer/onPrimaryContainer, secondary, tertiary, background/surface/surfaceVariant, outline/outlineVariant, error, etc., following on-x vs x contrast conventions — so swapping themes means replacing the ColorScheme, not the components. You can also define extension properties like val ColorScheme.myColor: Color, override Typography (displayLarge/bodyMedium etc.), and Shapes (small/medium/large). Material 3 supports dynamic color via dynamicLightColorScheme(context)/dynamicDarkColorScheme(context) (Android 12+).",
+    "key": "android-139"
+  },
+  {
+    "category": "android",
+    "title": "Dark Theme and Dynamic Color",
+    "summary": "Switch palettes with isSystemInDarkTheme(); Android 12+ can sample the wallpaper.",
+    "content": "How do you implement dark mode in Compose? What is Dynamic Color?",
+    "answer": "In the theme function choose darkColorScheme() or lightColorScheme() based on isSystemInDarkTheme() (plus user settings), and the whole UI follows via MaterialTheme; set status/navigation bar colors with SideEffect + WindowInsetsController, or use enableEdgeToEdge(). Dynamic color is a Material You capability: on Android 12+ use dynamicDarkColorScheme(context)/dynamicLightColorScheme(context) to extract a palette from the wallpaper, falling back to your custom ColorScheme below 12. Note: theme switches recompose the whole tree, so avoid computing theme selection deep inside composition.",
+    "key": "android-140"
+  },
+  {
+    "category": "android",
+    "title": "Compose Animation APIs",
+    "summary": "animate*AsState for single values, updateTransition for coordinated values, AnimatedVisibility for enter/exit.",
+    "content": "What are Compose's common animation APIs, and which scenarios fit each?",
+    "answer": "animate*AsState (animateDpAsState/animateFloatAsState/animateColorAsState): smoothly animates a target value change for a single property — the simplest. updateTransition + transition.animateDp/Float/Color: multiple properties share one transition state and duration, with currentState queryable — good for expand/collapse combos. AnimatedVisibility: controls content appearance/disappearance with enter/exit (fadeIn/slideInVertically/expandVertically and combos). AnimatedContent: transitions between changing content (with SizeTransform). InfiniteTransition + rememberInfiniteTransition().animateFloat: looping animations (loading spinners, breathing effects). Crossfade: cross-fades between two contents.",
+    "key": "android-141"
+  },
+  {
+    "category": "android",
+    "title": "Compose Gesture Handling",
+    "summary": "clickable for taps, pointerInput for custom gestures, nestedScroll for nested scrolling.",
+    "content": "How do you handle taps, drags, and nested scrolling in Compose?",
+    "answer": "Basics: Modifier.clickable (ripple built in, configurable indication and role), combinedClickable (long press/double tap), draggable (single-axis drag with rememberDraggableState). Custom: Modifier.pointerInput(key) { detectTapGestures(onDoubleTap, onLongPress); detectDragGestures { change, dragAmount -> }; detectTransformGestures { centroid, pan, zoom, rotation -> } } for pinch-zoom and rotation. Nested scrolling: Modifier.nestedScroll(connection) or material3's TopAppBarScrollBehavior (enterAlwaysScrollBehavior hides the top bar on scroll); Lazy components already dispatch nested scroll internally, and custom collapsing headers consume scroll via NestedScrollConnection.",
+    "key": "android-142"
+  },
+  {
+    "category": "android",
+    "title": "Canvas Drawing and Custom Graphics",
+    "summary": "Draw with drawBehind/drawWithContent/Canvas composables.",
+    "content": "How do you draw custom graphics in Compose (rings, line charts, gradient backgrounds)?",
+    "answer": "Lightweight drawing: Modifier.drawBehind { drawCircle(...)/drawRoundRect(...)/drawLine(...)/drawPath(...) } (drawn as the background layer); to interleave with content use Modifier.drawWithContent { drawContent(); draw... }; for full control of size and heavy drawing use Canvas(modifier = Modifier.fillMaxSize()) { ... } with DrawScope (coordinates are pixels; size is in px, convert by density). Supports Brush (linearGradient/radialGradient/sweepGradient), Path, clipPath, blendMode, transforms (rotate/translate/withTransform), and interop with the native Canvas via drawIntoCanvas. Note: drawing code should only read parameters and avoid allocating objects inside.",
+    "key": "android-143"
+  },
+  {
+    "category": "android",
+    "title": "Using CompositionLocal",
+    "summary": "Implicitly pass values down the tree, avoiding prop drilling; choose between compositionLocalOf and staticCompositionLocalOf.",
+    "content": "What is CompositionLocal, and when should it be used instead of explicit parameters?",
+    "answer": "CompositionLocal is a mechanism for implicitly passing data through the composition tree (MaterialTheme's colorScheme, LocalContext, LocalContentColor are all built on it): define with compositionLocalOf { default } or staticCompositionLocalOf { default }, inject with CompositionLocalProvider(LocalX provides value) { }, and read via LocalX.current in the subtree. Difference: compositionLocalOf only recomposes readers when the value changes (fits changing values but pays a small cost tracking reads); staticCompositionLocalOf recomposes the entire subtree on change (fits almost-never-changing values like LocalContext, with lower overhead). Principle: prefer explicit parameters; use CompositionLocal only for data spanning many levels with tree-level semantics (themes, configuration).",
+    "key": "android-144"
+  },
+  {
+    "category": "android",
+    "title": "Stability: @Stable and @Immutable",
+    "summary": "Stable types let Compose skip recomposition — the key to performance optimization.",
+    "content": "Why do some composables always recompose along with their parent? What do @Stable and @Immutable do?",
+    "answer": "The Compose compiler infers stability for each parameter: stable (immutable with reliable equals) parameters that are unchanged allow skipping recomposition; unstable parameters (classes with var fields, collection interfaces like List/Array treated as unstable) prevent skipping. @Immutable promises all public properties never change after construction; @Stable promises mutability but with change notifications (e.g. backed by mutableStateOf). Optimizations: data classes with val + immutable collections (kotlinx.collections.immutable's ImmutableList), annotate custom classes, extract lambdas with remember or method references; check stability with the compiler report (composeCompiler reports).",
+    "key": "android-145"
+  },
+  {
+    "category": "android",
+    "title": "Recomposition Optimization Practices",
+    "summary": "Defer state reads, narrow recomposition scope, avoid creating unstable objects.",
+    "content": "When a Compose screen janks from excessive recomposition, what are the common optimization techniques?",
+    "answer": "1) Defer reads: push state reads down into the child that truly needs them (e.g. read scroll state only inside the button, with derivedStateOf) so the parent does not recompose. 2) Split composables: extract frequently changing parts into small functions to narrow the recomposition scope. 3) Stabilize parameters: immutable data classes and ImmutableList, @Stable/@Immutable on custom types. 4) Avoid creating new objects/lambdas in the composition body (cache with remember or use method references), or parameters never compare equal. 5) Use key and contentType to improve Lazy reuse. 6) Ship a Baseline Profile and avoid IO during composition. 7) Locate hot spots with Layout Inspector's recomposition counts and the Compose compiler report.",
+    "key": "android-146"
+  },
+  {
+    "category": "android",
+    "title": "AndroidView and ComposeView Interop",
+    "summary": "Embed native Views in Compose with AndroidView; embed Compose in native layouts with ComposeView.",
+    "content": "How do legacy projects migrate to Compose gradually? How are the two interop mechanisms written?",
+    "answer": "Embedding native Views in Compose (WebView, MapView, custom Views): AndroidView(factory = { context -> MyView(context).apply { ... } }, update = { view -> view.bind(state) }, onRelease = { it.cleanup() }) — factory runs once, update runs on recomposition/state change. Embedding Compose in native layouts: put androidx.compose.ui.platform.ComposeView in XML, or ComposeView(context).apply { setContent { MyScreen() } } in code, ensuring its LifecycleOwner and SavedStateRegistryOwner are set (automatic with ComponentActivity + setContent). Migration strategy: new screens in Compose, old screens in View, replacing gradually via interop.",
+    "key": "android-147"
+  },
+  {
+    "category": "android",
+    "title": "BackHandler, Dialog, and ModalBottomSheet",
+    "summary": "BackHandler intercepts back; Dialog/BottomSheet display is state-driven.",
+    "content": "How do you handle the back key in Compose? How are dialogs and bottom sheets written?",
+    "answer": "Back key: use BackHandler(enabled = true) { /* handle; not calling further consumes the event */ } inside composition — it takes over the system back while composed (built on OnBackPressedDispatcher), commonly for closing overlays or exiting edit mode. Dialog: Dialog(onDismissRequest = {}) { Card { ... } }; material3 also offers AlertDialog (title/text/confirmButton/dismissButton). Bottom sheet: ModalBottomSheet(onDismissRequest, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded)) { ... }, shown/hidden via coroutineScope.launch { sheetState.show()/hide() } or simply by whether it is composed. Note: do not place overlay content inside a Lazy list item.",
+    "key": "android-148"
+  },
+  {
+    "category": "android",
+    "title": "WindowInsets and Keyboard Avoidance",
+    "summary": "Use Modifier.imePadding/navigationBarsPadding for system bars and keyboard occlusion.",
+    "content": "How do you build an immersive layout in Compose? What if the keyboard covers an input field?",
+    "answer": "Compose (foundation/material3) provides Modifier.windowInsetsPadding(WindowInsets.safeDrawing/statusBars/navigationBars), Modifier.imePadding(), and Modifier.safeContentPadding(); Scaffold's contentWindowInsets can set it uniformly (default WindowInsets.safeDrawing). Keyboard avoidance: set windowSoftInputMode=adjustResize in the Manifest (Compose needs enableEdgeToEdge() or decorFitsSystemWindows=false) and add imePadding() to the input container; use bringIntoViewRequester to scroll an occluded field into view. Immersive (content behind the status bar): enableEdgeToEdge() + handle the top inset yourself.",
+    "key": "android-149"
+  },
+  {
+    "category": "android",
+    "title": "Loading Images in Compose",
+    "summary": "Coil's AsyncImage handles coroutines, caching, and lifecycle automatically.",
+    "content": "How do you load network images in Compose, and how does it compare to Glide/Picasso?",
+    "answer": "Coil (Kotlin-coroutines-first) offers AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, placeholder = painterResource(...), error = ...), used like Image; rememberAsyncImagePainter gives more control (e.g. SubcomposeAsyncImage for a loading state). It manages request lifecycle, memory/disk caching, sampling, and decoding automatically. Glide has a GlideImage extension too, but Coil fits the coroutines/KMP ecosystem better. Note: specify size and contentScale for large images, use crossfade(true) in lists for polish, and declare the INTERNET permission in AndroidManifest.",
+    "key": "android-150"
+  },
+  {
+    "category": "android",
+    "title": "Collecting StateFlow in Compose",
+    "summary": "collectAsStateWithLifecycle is lifecycle-aware and the recommended UI-layer pattern.",
+    "content": "How do you turn a ViewModel's StateFlow into UI state in Compose?",
+    "answer": "Recommended: val uiState by viewModel.uiState.collectAsStateWithLifecycle() (androidx.lifecycle:lifecycle-runtime-compose) — collects only in STARTED by default and stops in the background, avoiding needless recomposition and resource use; tighten it with minActiveState = Lifecycle.State.RESUMED. Observation-style Flows (from databases) work the same. The old collectAsState(initial) collects for the whole composition. Note: collectAsStateWithLifecycle can omit the initial value when the flow provides one (StateFlow always does), but a plain Flow needs an initial value.",
+    "key": "android-151"
+  },
+  {
+    "category": "android",
+    "title": "Compose UI Testing",
+    "summary": "Semantics tree + testTag to locate nodes; ComposeTestRule drives assertions and actions.",
+    "content": "How do you write UI tests for Compose screens? How are testTag and semantics used?",
+    "answer": "Use createComposeRule() (ComposeTestRule): setContent { MyScreen() }, find nodes with onNodeWithText/onNodeWithContentDescription/onNodeWithTag(login), act with performClick(), performTextInput(abc), performScrollToNode(matcher), and assert with assertIsDisplayed()/assertTextContains()/assertIsEnabled(). Locator priority: user-visible text/accessibility description > semantics (Modifier.semantics { contentDescription = ... } or custom semantic properties) > testTag (Modifier.testTag(x), with useUnmergedTree for merged nodes). Debug with onRoot().printToLog() to dump the semantics tree. When testing coroutine-driven animations, advance time with MainTestClock.",
+    "key": "android-152"
+  },
+  {
+    "category": "android",
+    "title": "Compose Accessibility and Semantics",
+    "summary": "contentDescription, touch target size, and merged semantics determine the accessibility experience.",
+    "content": "How do you build good accessibility support in Compose?",
+    "answer": "1) Set contentDescription for Icon/Image and other text-less elements (purely decorative ones get null and are marked invisibleToUser in semantics). 2) Set semantic roles and states: Modifier.semantics { role = Role.Button; stateDescription = Selected; toggleableState = ToggleableState.On }. 3) Keep touch targets at least 48dp: Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp) or via minimumInteractiveComponentSize. 4) Merge/split semantic nodes: Modifier.semantics(mergeDescendants = true) or clearAndSetSemantics. 5) Provide semantics for custom-drawn content too. 6) Support font scaling (use sp and test with large fonts) and contrast.",
+    "key": "android-153"
+  },
+  {
+    "category": "android",
+    "title": "Focus and Keyboard in Compose",
+    "summary": "FocusRequester controls focus; KeyboardOptions/Actions configure the soft keyboard.",
+    "content": "In Compose, how do you pop up the keyboard, move focus between fields, and respond to the keyboard's done key?",
+    "answer": "Use val requester = FocusRequester() with Modifier.focusRequester(requester), then request focus inside LaunchedEffect(Unit) { requester.requestFocus() } to pop the keyboard (the window must already have focus; a delay may help). Moving between fields: TextField(keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) })), with the manager from LocalFocusManager.current; the last field uses ImeAction.Done + onDone + focusManager.clearFocus() to hide the keyboard. Also available: keyboardOptions.keyboardType (Number/Password/Uri), capitalization, and autoCorrect.",
+    "key": "android-154"
+  },
+  {
+    "category": "android",
+    "title": "Pull-to-Refresh in Compose",
+    "summary": "Material3's PullToRefreshBox or the foundation pull-to-refresh gesture.",
+    "content": "How do you implement pull-to-refresh in Compose, and how has it changed since SwipeRefresh?",
+    "answer": "Material3 (1.3+) offers PullToRefreshBox(isRefreshing = state.isRefreshing, onRefresh = { vm.refresh() }, modifier = Modifier) { LazyColumn { ... } }, built on PullToRefreshState and nested scroll with a Material-style indicator by default. The old accompanist SwipeRefresh is deprecated and no longer recommended. Key points: isRefreshing must come from real state (e.g. loadState.refresh or a ViewModel boolean) and be reset to false when refreshing completes, or the spinner spins forever; the pull gesture and LazyColumn nested scroll are handled internally, so no custom NestedScrollConnection is needed.",
+    "key": "android-155"
+  },
+  {
+    "category": "android",
+    "title": "Diagnosing Compose Performance",
+    "summary": "Recomposition counts, compiler reports, Baseline Profile, and release-build verification.",
+    "content": "How do you locate and fix jank in a Compose UI?",
+    "answer": "1) Use Layout Inspector's Recomposition Counts to find composables recomposing abnormally often. 2) Enable Compose compiler metrics (composeCompiler { reportsDestination }) to inspect parameter stability and eliminate unstable parameters. 3) Quantify scroll frame rates with Macrobenchmark's FrameTimingMetric (P95/P99 frame time) — always measure a release build (debug has heavy interpreted execution and unreliable numbers). 4) Enable a Baseline Profile plus R8 optimization. 5) Common culprits: reading high-frequency state during composition, unstable parameters, Lazy lists missing key/contentType, IO or object allocation inside composition, and overusing SubcomposeLayout.",
+    "key": "android-156"
+  },
+  {
+    "category": "android",
+    "title": "Compose Multiplatform vs Android Compose",
+    "summary": "Share UI and business logic; isolate platform differences with expect/actual.",
+    "content": "How does Compose Multiplatform (CMP) relate to Android's Jetpack Compose, and what should multiplatform sharing watch out for?",
+    "answer": "CMP, published by JetBrains, ports the Compose runtime and foundation/material3 to JVM (desktop), iOS (Skiko), and Web (Wasm), sharing most APIs and the compiler plugin with Google's Jetpack Compose (mind the version mapping with Jetpack Compose). Differences: Android-only libraries (androidx.activity, Hilt, WorkManager) are unavailable — use expect/actual or KMP alternatives (Koin/hand-written DI, Room KMP, SQLDelight); resources live in composeResources; DI, navigation, and ViewModel need the KMP variants (androidx.navigation, lifecycle-viewmodel-compose). Practice: keep business logic and state in commonMain, and abstract platform capabilities (files, notifications, WebView) behind interfaces implemented per platform.",
+    "key": "android-157"
+  },
+  {
+    "category": "android",
+    "title": "List Item Animation animateItemPlacement",
+    "summary": "Adds placement animations for Lazy list insert/delete/move.",
+    "content": "How do you give LazyColumn items smooth animations when inserting or reordering?",
+    "answer": "Use Modifier.animateItemPlacement() inside the item/items scope of a Lazy list (foundation 1.7+ renames it to Modifier.animateItem(); older animateItemPlacement(tween(250))); it offsets items as positions change and works best with keys. For appear/disappear animations, on foundation 1.7+ use animateItem's fadeIn/fadeOut parameters, or wrap with AnimatedVisibility. Note the modifier must be used within LazyItemScope; weigh the animation cost for very long lists; for fade in/out stack animateItem(fadeIn = fadeIn(), fadeOut = fadeOut(), placementSpec = spring()).",
+    "key": "android-158"
+  },
+  {
+    "category": "android",
+    "title": "State Restoration in Compose",
+    "summary": "rememberSaveable, SaveableStateHolder, and automatic Lazy state saving.",
+    "content": "In Compose, how is UI state restored after rotation or process recreation?",
+    "answer": "1) Compose maintains a SaveableStateRegistry for the composition tree; rememberSaveable values are written there and restored automatically when the Activity is recreated (backed by Bundle). 2) rememberLazyListState for Lazy lists and rememberPagerState for Pagers already use rememberSaveable internally, restoring scroll positions and page indices automatically. 3) Custom types need a Saver (mapSaver/listSaver or a custom Saver). 4) Large data (list contents, images) must not go into rememberSaveable — put it in a ViewModel (survives configuration changes) or a database (survives process death). 5) For View interop, SaveableStateHolder passes saved state between ComposeViews.",
+    "key": "android-159"
+  },
+  {
+    "category": "android",
+    "title": "Pitfalls of SharedFlow as an Event Bus",
+    "summary": "Events can be lost, double-consumed, or sticky; UI events are better delivered directly than via a global bus.",
+    "content": "Can SharedFlow or Channel serve as a global event bus? What are the common pitfalls?",
+    "answer": "Yes, but carefully: 1) lost events — with replay=0, if no subscriber exists or subscribers are in the background (not collecting), events are dropped outright, so navigation and dialogs can silently vanish; 2) double consumption — configuration changes make the UI re-collect, and stale buffered events fire again (a Toast shows twice after rotation); 3) stickiness — replay>0 replays history to new subscribers, causing spurious triggers; 4) hard to trace sources and debug. Better approaches: deliver UI events from the ViewModel as one-shot events (cleared after consumption) collected by the UI's LaunchedEffect; for cross-module communication use explicit interfaces or state instead of a global bus.",
+    "key": "android-160"
+  },
+  {
+    "category": "android",
+    "title": "Room Observable Queries and Invalidation",
+    "summary": "A @Query returning Flow re-queries and pushes new values automatically when tables change.",
+    "content": "Why does a Room query returning Flow refresh automatically, and what happens when multiple tables are involved?",
+    "answer": "Room generates code at compile time for @Query methods returning Flow/LiveData, recording which tables the query touches; after a write transaction commits, the InvalidationTracker notifies the observers to re-run the query and emit fresh results (observable queries / invalidation). The UI therefore just collects the Flow — no manual refresh. Note: when a query spans multiple tables, a write to any of them triggers re-querying; frequent writes cause frequent re-queries, so use distinctUntilChanged or map to minimal fields to cut recomposition; for one-shot results use a suspend function instead of Flow. Multiple writes within one transaction trigger only one refresh.",
+    "key": "android-161"
+  },
+  {
+    "category": "android",
+    "title": "WorkManager Expedited Work and Foreground Service",
+    "summary": "setExpedited raises priority; the Worker must call setForegroundAsync for long runs.",
+    "content": "How does WorkManager run user-triggered immediate tasks? What about tasks longer than 10 minutes?",
+    "answer": "Expedited work: OneTimeWorkRequestBuilder<T>().setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST or DROP_WORK_REQUEST).build() — the system runs it ASAP, fitting user-waiting actions like sending messages or payments; but it is quota-limited (Android 12+ ties it to the app standby bucket and quotas) and cannot carry constraints (no network/charging requirements). Expedited Workers must implement getForegroundInfo(), which on Android versions below 12 lets the system run the work as a foreground service for higher priority; tasks still running past ~10 minutes get limited, and long tasks should move to a foreground service. Ordinary deferrable work uses a default WorkRequest with constraints.",
+    "key": "android-162"
+  },
+  {
+    "category": "android",
+    "title": "ViewModel Scoping and Navigation-Graph Sharing",
+    "summary": "Scope by navigation destination; multiple screens can share one ViewModel instance.",
+    "content": "In Compose Navigation, how do multiple screens share one ViewModel? What is hiltViewModel's scope?",
+    "answer": "hiltViewModel() defaults to the current NavBackStackEntry (a single destination), so different screens get different instances. Sharing options: 1) Activity level: call hiltViewModel() at the Activity or provide it via LocalViewModelStoreOwner for all screens; 2) graph level: get the parent graph's NavBackStackEntry (navController.getBackStackEntry(GRAPH_ROUTE)) and call hiltViewModel(parentEntry) — every destination inside the graph shares one instance that dies when the graph is popped; 3) put shared state in a Repository/singleton data source (recommended, avoiding coupling UI state to navigation).",
+    "key": "android-163"
+  },
+  {
+    "category": "android",
+    "title": "Infinite Scroll and Paging Prefetch in Compose",
+    "summary": "Detect proximity to the bottom with LazyListState, trigger load-more, and show a loading state.",
+    "content": "How do you implement auto-loading at the bottom of a scroll (infinite scroll) in Compose?",
+    "answer": "Approach: hold rememberLazyListState(), use derivedStateOf to check whether the last visible index >= total - prefetch threshold (e.g. 3), and when true trigger viewModel.loadMore() via LaunchedEffect (guard with a key or state to avoid duplicate triggers). The ViewModel tracks the loaded list, a loading flag, and hasMore, appending on success; the UI appends a loading indicator item (CircularProgressIndicator) or an end-of-list hint at the tail of the LazyColumn. Key points: read scroll state inside derivedStateOf to avoid recomposing on every scroll frame; provide keys so inserted data does not misalign state; page with cursor/offset plus dedup and concurrency control (no re-trigger while loading).",
+    "key": "android-164"
+  },
+  {
+    "category": "android",
+    "title": "Rich Text and Typography in Compose",
+    "summary": "AnnotatedString + SpanStyle/ParagraphStyle for rich text; inlineContent embeds images.",
+    "content": "In Compose, how do you highlight or make clickable parts of a text and embed icons? How do you adapt to font scaling?",
+    "answer": "Use buildAnnotatedString { append(plain text); withStyle(SpanStyle(color = Primary, fontWeight = Bold)) { append(highlighted) }; addStringAnnotation(tag = Link, annotation = url, start, end); withStyle(ParagraphStyle(textIndent = ...)) { ... } } passed to Text. Clickability: ClickableText(text) { offset -> look up the hit annotation at offset }. Embedding icons: appendInlineContent(id) with Text(..., inlineContent = mapOf(id to InlineTextContent(Placeholder(16.sp, 16.sp, AboveBaseline)) { Image(...) })). Font scaling: use sp units, avoid fixed heights that truncate large fonts, and use maxLines + overflow while testing 1.5x fonts with LocalDensity.",
+    "key": "android-165"
+  },
+  {
+    "category": "android",
+    "title": "Custom Thread Pools and limitedParallelism for Coroutines",
+    "summary": "Reuse the IO pool while capping concurrency; avoid custom pools and thread starvation.",
+    "content": "How do you cap coroutine concurrency for specific tasks? What is Dispatchers.IO.limitedParallelism for, and why not newFixedThreadPoolContext?",
+    "answer": "Dispatchers.IO.limitedParallelism(n) carves at most n threads out of the IO pool for a specific task, isolating workloads (e.g. limiting database access to 4 concurrent so mass queries do not starve network requests) while still reusing the same pool with no extra threads. newFixedThreadPoolContext creates a standalone pool whose threads persist and must be closed manually — deprecated and discouraged. For a few special cases Executors.newSingleThreadExecutor().asCoroutineDispatcher() works, but remember to close it. CPU-bound tasks belong on Dispatchers.Default, not IO; do not create masses of threads to host blocking calls — blocking work belongs on IO.",
+    "key": "android-166"
+  },
+  {
+    "category": "android",
+    "title": "Why ViewModel Survives Configuration Changes",
+    "summary": "The ViewModelStore is retained via NonConfigurationInstances rather than destroyed with the Activity.",
+    "content": "Why is the ViewModel the same instance after rotation? How is it stored underneath, and when does onCleared run?",
+    "answer": "On Activity recreation, the system passes lastNonConfigurationInstances from ActivityClientRecord through ActivityThread to the new Activity; ComponentActivity stores the ViewModelStore (a HashMap<String, ViewModel>) in onRetainNonConfigurationInstance(), and the new Activity retrieves the same ViewModelStore via getLastNonConfigurationInstance() in onCreate — so ViewModelProvider returns the original instance. Only when the Activity truly finishes (finish or back navigation, with isChangingConfigurations false) does ViewModelStore.clear() run and trigger onCleared(). When a navigation back stack entry is popped, its destruction also clears the ViewModels scoped to it.",
+    "key": "android-167"
+  }
+]

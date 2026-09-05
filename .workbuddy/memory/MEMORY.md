@@ -4,7 +4,21 @@
 Compose Multiplatform 四端面试题 App（Windows / macOS / Android / iOS）。
 分类（前端/Android/iOS/鸿蒙）→ 分页+搜索列表 → 详情查看/编辑/保存 → 新增/删除，Room KMP 本地存储。
 
-**当前进度：工程代码已落地并通过 Android + 桌面 JVM 编译验证**（assembleDebug 产出 17MB APK；桌面 Main.kt 已正确编译）。iOS 仅 Xcode 脚手架，未编译。仍不要跑 `./gradlew build`。**
+**当前进度：底部 Tab + AI 对话（远程流式 + 端侧大模型）+ i18n 双语 + 题库修复（至 2026-09-05）全部完成并通过 Android + 桌面 JVM 编译验证**（APK 约 124MB，MediaPipe 4 ABI native 库占大头；题库 390×2，答案修正 61 处）。iOS 仅 Xcode 脚手架 + 占位端侧引擎，未编译。仍不要跑 `./gradlew build`。**
+
+## AI 对话架构（2026-09-05 定型）
+- App.kt：Scaffold + NavigationBar 三 Tab（题库/AI 对话/设置），单 NavHost 五路由；底栏只在根页显示（destination.route 与 object 路由 qualifiedName 比对）；Tab 切换 saveState/restoreState。ChatViewModel 在根部 remember 并共享两页——**remember 里必须先 AppContainer.init()**（组合早于 LaunchedEffect）。
+- 远程：RemoteChatEngine，Ktor 3.1.3 `preparePost`+手工 SSE 解析（**勿升 3.2.0**：字段名带空格致 minSdk24 D8 dex 失败）；HttpClient() 自动选平台引擎。历史裁 20 条。
+- 端侧：Android=MediaPipe tasks-genai 0.10.35（引擎/会话分层，采样参数在 LlmInferenceSession；默认 litert-community Qwen2.5-0.5B q8 .task，Gemma 要 HF token）；桌面=de.kherud:llama 4.2.0（4.x API `ModelParameters().setModel(path)`；取消只在 token 边界 break；默认 Qwen2.5-0.5B q4_k_m .gguf）；iOS 占位。
+- 数据：DB v4 加 chat_messages（MIGRATION_3_4 空迁移即可）；ChatSettings JSON 存三端偏好；ModelDownloader（kotlinx-io：SystemFileSystem 顶层属性/write(ByteArray,Int,Int)/readByteArray 扩展）.part 临时文件+原子改名。
+- 流式渲染：draft 用独立 `ChatUiState.draft` 字段，完成才落库——**不能往消息列表 append 增量**（会产生重复行）。
+
+## i18n 双语架构（2026-09-04 定型）
+- UI 文案：`i18n/AppStrings.kt` 类型安全双语文案类（漏翻编译期报错）+ `LocalStrings`/`LocalLanguage` CompositionLocal + `ProvideStrings`；`AppLanguage` = SYSTEM/ZH/EN；`LanguageStore` expect/actual 持久化（SharedPreferences/Preferences/NSUserDefaults）。
+- 题库双语：行级 `lang` 字段（''=通用自建题两端可见/zh/en）；DAO 查询按 lang 过滤 + lang='' 兜底；列表 VM 以 `remember(category, language)` 重建。
+- **详情页对照**：查看模式顶部「中文 | English」Tab（LanguageTabs），按 `pairKey` 查另一语言行即时切换；编辑模式隐藏；自建题不显示。
+- **DB version 3**：v2 加 lang（MIGRATION_1_2），v3 加 `pairKey`（中英同 key 配对，种子 JSON 带 key 字段如 "android-042"）+ `userModified`（用户编辑过的内置题标记）。
+- 种子：中英各 5 个文件（共 10 个），启动时全部导入；`seedIfNeeded()` 按 **(title, lang)** 增量补录 + **内容不一致的内置题自动刷新**（userModified=1 跳过仅回填 pairKey）——修正答案后装新包即生效，无需手动恢复题库。改种子里任何一题的 title 都会导致重复导入，禁止。
 
 ## 已定型的技术选型（勿再反复讨论）
 - 数据库 **Room KMP 3.0.2（包名 `androidx.room3`）**。2026-09-02 从 2.8.4 迁移上来，纯机械替换（import 前缀 + 版本 + KSP 处理器 + Gradle 插件），四端编译已验证通过。Room 3.0 是 KMP 优先大重写（协程优先/去 SupportSQLite/新增 JS·WasmJS）；2.8.4 同样能跨四端，迁移主要是面向生态未来。不用 SQLDelight。
@@ -25,7 +39,7 @@ Compose Multiplatform 四端面试题 App（Windows / macOS / Android / iOS）�
 
 ## CMP 1.12.0 版本坑（复用）
 - `compose.material3` 无 stable，版本目录单独钉 `1.12.0-alpha03`，其余 compose 库保持 `1.12.0`。
-- `material-icons-extended` 在 `org.jetbrains.compose.material` 组最高仅 `1.7.3`，与 compose 1.12 不匹配 → 不引图标库，UI 用文字按钮。
+- `material-icons-extended` 在 `org.jetbrains.compose.material` 组最高仅 `1.7.3`，与 compose 1.12 不匹配 → 不引图标库；UI 用 `ui/components/AppIcons.kt` 自绘矢量图标（`ImageVector.Builder`+`addPathNodes()` 解析 Material 24dp path；注意 `addPath` 参数名是 `strokeLineCap`）。
 - `androidx.activity:activity-compose` 无 `1.13.0`，可用 `1.10.1`（Google Maven 有 1.9.3~1.12.1）。
 - Compose Resources 生成的 `Res` 包名是 `interviewapp.shared.generated.resources.Res`（非 `org.jetbrains.compose.resources.Res`）；`Res.readBytes("files/x.json")` 为公开挂起函数，无需 experimental opt-in。
 - 纯 Kotlin-JVM 桌面模块源码放 `src/main/kotlin`（不是 KMP 的 `src/jvmMain/kotlin`），否则 `compileKotlin` 显示 NO-SOURCE。

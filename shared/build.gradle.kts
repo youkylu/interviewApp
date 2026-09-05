@@ -57,6 +57,26 @@ kotlin {
             // Kotlinx
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
+
+            // 网络（远程大模型流式对话 / 端侧模型下载）——各端引擎在对应 sourceSet 里加
+            api(libs.ktor.client.core)
+            implementation(libs.kotlinx.io.core)
+        }
+
+        androidMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
+            // MediaPipe LLM Inference：Android 端侧大模型推理
+            implementation(libs.mediapipe.tasks.genai)
+        }
+
+        jvmMain.dependencies {
+            implementation(libs.ktor.client.java)
+            // llama.cpp 的 Java 绑定：桌面端跑 GGUF 模型
+            implementation(libs.llama.cpp.java)
+        }
+
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
         }
 
         commonTest.dependencies {

@@ -13,6 +13,8 @@ fun QuestionEntity.toDomain(): Question =
         content = content,
         answer = answer,
         isBuiltIn = isBuiltIn,
+        lang = lang,
+        pairKey = pairKey,
         createdAt = createdAt,
         updatedAt = updatedAt,
     )
@@ -27,6 +29,8 @@ fun Question.toEntity(): QuestionEntity =
         content = content,
         answer = answer,
         isBuiltIn = isBuiltIn,
+        lang = lang,
+        pairKey = pairKey,
         createdAt = createdAt,
         updatedAt = updatedAt,
     )

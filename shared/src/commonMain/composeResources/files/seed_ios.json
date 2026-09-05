@@ -4,454 +4,519 @@
     "title": "UIViewController 生命周期",
     "summary": "loadView→viewDidLoad→viewWillAppear→viewDidAppear→消失→dealloc。",
     "content": "请说明 UIViewController 的完整生命周期，以及 viewDidLoad 和 viewWillAppear 各自适合做什么？",
-    "answer": "顺序：loadView（建 view，一般用 IB/storyboard 不需重写）→viewDidLoad（视图载入内存，做一次性的 UI/数据初始化）→viewWillAppear（即将显示，刷新数据、注册通知，每次出现都调）→viewDidAppear（已显示，启动动画/定时器）→viewWillDisappear/viewDidDisappear（停止）→dealloc（释放）。viewDidLoad 只一次，viewWillAppear 每次可见都调，别把只应一次的初始化放这里。"
+    "answer": "顺序：loadView（建 view，一般用 IB/storyboard 不需重写）→viewDidLoad（视图载入内存，做一次性的 UI/数据初始化）→viewWillAppear（即将显示，刷新数据、注册通知，每次出现都调）→viewDidAppear（已显示，启动动画/定时器）→viewWillDisappear/viewDidDisappear（停止）→dealloc（释放）。viewDidLoad 只一次，viewWillAppear 每次可见都调，别把只应一次的初始化放这里。",
+    "key": "ios-001"
   },
   {
     "category": "ios",
     "title": "IBOutlet 与 IBAction",
     "summary": "IBOutlet 连视图，IBAction 连事件。",
     "content": "IBOutlet 和 IBAction 是什么？为什么用 weak 修饰 IBOutlet？",
-    "answer": "IBOutlet 是把代码属性与 storyboard/xib 上的视图关联的标记；IBAction 是把方法关联到用户事件（点击等）。IBOutlet 通常用 weak：因为视图已被视图层级（subview 的 superview 链）强引用，控制器再强引用会形成不必要的强持有，weak 让控件从视图树移除时自动置 nil、避免循环。但若控件是控制器唯一持有的顶层视图（如直接 add 到 window 的根），则需 strong。"
+    "answer": "IBOutlet 是把代码属性与 storyboard/xib 上的视图关联的标记；IBAction 是把方法关联到用户事件（点击等）。IBOutlet 通常用 weak：因为视图已被视图层级（subview 的 superview 链）强引用，控制器再强引用会形成不必要的强持有，weak 让控件从视图树移除时自动置 nil、避免循环。但若控件是控制器唯一持有的顶层视图（如直接 add 到 window 的根），则需 strong。",
+    "key": "ios-002"
   },
   {
     "category": "ios",
     "title": "Auto Layout 与约束",
     "summary": "用数学关系描述位置尺寸，布局引擎求解。",
     "content": "Auto Layout 的工作原理？约束冲突（Ambiguity）怎么排查？",
-    "answer": "Auto Layout 用约束（NSLayoutConstraint）描述视图间的几何关系（相等、大于等于、比例、常量），引擎求解出满足所有约束的 frame。约束需充分且一致：缺约束会 ambiguous（位置不定），矛盾约束会冲突（系统破其中一条并告警）。调试：view.debugDescription、hasAmbiguousLayout、IB 的红色箭头、NSLayoutConstraint 冲突日志（看哪个被打破）。推荐用 UIStackView/Safe Area 减少手写约束，优先 translatesAutoresizingMaskIntoConstraints=false。"
+    "answer": "Auto Layout 用约束（NSLayoutConstraint）描述视图间的几何关系（相等、大于等于、比例、常量），引擎求解出满足所有约束的 frame。约束需充分且一致：缺约束会 ambiguous（位置不定），矛盾约束会冲突（系统破其中一条并告警）。调试：view.debugDescription、hasAmbiguousLayout、IB 的红色箭头、NSLayoutConstraint 冲突日志（看哪个被打破）。推荐用 UIStackView/Safe Area 减少手写约束，优先 translatesAutoresizingMaskIntoConstraints=false。",
+    "key": "ios-003"
   },
   {
     "category": "ios",
     "title": "Swift 可选类型（Optional）",
     "summary": "Optional 显式表达有/无，强制解包危险。",
     "content": "Swift 的 Optional 解决了什么问题？为什么不建议用 ! 强制解包？",
-    "answer": "Optional<T> 用枚举 none/some 显式表达“可能有值也可能没有“，把空值纳入类型系统，编译器强制你处理 nil，避免 ObjC 式野指针崩溃。解包方式：if let/guard let 安全绑定、?? 提供默认值、可选链 a?.b?.c 遇 nil 短路。强制解包 ! 在值为 nil 时直接崩溃，只在你确知非空且边界处使用。返回 Optional 是 Swift API 的常见契约（如字典取值）。"
+    "answer": "Optional<T> 用枚举 none/some 显式表达“可能有值也可能没有“，把空值纳入类型系统，编译器强制你处理 nil，避免 ObjC 式野指针崩溃。解包方式：if let/guard let 安全绑定、?? 提供默认值、可选链 a?.b?.c 遇 nil 短路。强制解包 ! 在值为 nil 时直接崩溃，只在你确知非空且边界处使用。返回 Optional 是 Swift API 的常见契约（如字典取值）。",
+    "key": "ios-004"
   },
   {
     "category": "ios",
     "title": "值类型与引用类型",
     "summary": "struct/enum 值类型拷贝，class 引用共享。",
     "content": "Swift 中 struct 和 class 的核心区别？什么场景用 struct？",
-    "answer": "struct/enum 是值类型（赋值/传参复制，独立互不影响、线程安全、无引用计数开销）；class 是引用类型（共享同一实例、用 ARC 管理）。Swift 推荐默认用 struct（模型、配置、小数据），因可预测、易推理、避免意外共享。需要继承、身份标识、引用语义（共享可变状态、通知）时用 class。protocol 可规定两者。Array/Dictionary/String 都是值类型（写时复制 COW）。滥用 class 易引发隐式共享 bug。"
+    "answer": "struct/enum 是值类型（赋值/传参复制，独立互不影响、线程安全、无引用计数开销）；class 是引用类型（共享同一实例、用 ARC 管理）。Swift 推荐默认用 struct（模型、配置、小数据），因可预测、易推理、避免意外共享。需要继承、身份标识、引用语义（共享可变状态、通知）时用 class。protocol 可规定两者。Array/Dictionary/String 都是值类型（写时复制 COW）。滥用 class 易引发隐式共享 bug。",
+    "key": "ios-005"
   },
   {
     "category": "ios",
     "title": "ARC 与引用计数",
     "summary": "自动引用计数，强引用+1，归零释放。",
     "content": "Swift 的 ARC 如何管理内存？引用计数为什么会泄露？",
-    "answer": "ARC 在编译期插入 retain/release，强引用使计数+1、离开作用域-1，归零时析构。值类型不影响计数。泄露根因是强引用循环（retain cycle）：两个对象互相强引用（如 delegate 未 weak、闭包捕获 self、Timer/Notification 持有 target）。解决：用 weak（可能变 nil，可选）或 unowned（确定存活、非可选但悬挂会崩）打破循环。用 Instruments Leaks/Allocations 检测循环。IBOutlet 用 weak。"
+    "answer": "ARC 在编译期插入 retain/release，强引用使计数+1、离开作用域-1，归零时析构。值类型不影响计数。泄露根因是强引用循环（retain cycle）：两个对象互相强引用（如 delegate 未 weak、闭包捕获 self、Timer 持有 target（未 invalidate 前））。解决：用 weak（可能变 nil，可选）或 unowned（确定存活、非可选但悬挂会崩）打破循环。用 Instruments Leaks/Allocations 检测循环。IBOutlet 用 weak。",
+    "key": "ios-006"
   },
   {
     "category": "ios",
     "title": "weak 与 unowned 的区别",
     "summary": "weak 可选可能 nil，unowned 假设一直存活。",
     "content": "打破引用循环时，weak 和 unowned 怎么选？",
-    "answer": "weak 是可选类型，引用对象释放后自动变 nil，安全，适合生命周期不确定或被引用者可能先释放（如 delegate、self 在异步闭包里）。unowned 非可选、假设引用对象始终存活，访问已释放对象会崩溃，适合两者生命周期严格一致（如父子，子必随父活）。规则：不确定就选 weak。闭包捕获 [weak self] 后用 guard let self 再访问，避免反复解包。"
+    "answer": "weak 是可选类型，引用对象释放后自动变 nil，安全，适合生命周期不确定或被引用者可能先释放（如 delegate、self 在异步闭包里）。unowned 非可选、假设引用对象始终存活，访问已释放对象会崩溃，适合两者生命周期严格一致（如父子，子必随父活）。规则：不确定就选 weak。闭包捕获 [weak self] 后用 guard let self 再访问，避免反复解包。",
+    "key": "ios-007"
   },
   {
     "category": "ios",
     "title": "闭包捕获列表与循环引用",
     "summary": "[weak self]/[unowned self] 防止闭包强持 self。",
     "content": "为什么闭包里用 self 容易造成循环引用？捕获列表怎么写？",
-    "answer": "闭包默认强捕获其所引用的对象。若对象又强持有该闭包（如属性、Timer、动画完成块），形成循环，对象永不释放。解决：捕获列表 [weak self] 或 [unowned self]，声明闭包对 self 的弱/无主引用。写法：{ [weak self] in guard let self = self else { return }; self.do() }。也可捕获具体属性 [weak self] 后只取需要的。GCD/动画/Combine 订阅里尤其要注意。配合 self 传入的闭包参数要显式标注捕获。"
+    "answer": "闭包默认强捕获其所引用的对象。若对象又强持有该闭包（如属性、Timer、动画完成块），形成循环，对象永不释放。解决：捕获列表 [weak self] 或 [unowned self]，声明闭包对 self 的弱/无主引用。写法：{ [weak self] in guard let self = self else { return }; self.do() }。也可捕获具体属性 [weak self] 后只取需要的。GCD/动画/Combine 订阅里尤其要注意。配合 self 传入的闭包参数要显式标注捕获。",
+    "key": "ios-008"
   },
   {
     "category": "ios",
     "title": "GCD 与 DispatchQueue",
     "summary": "串行/并发队列，sync/async，主队列刷新 UI。",
     "content": "GCD 的串行队列与并发队列区别？主队列有什么特殊性？",
-    "answer": "DispatchQueue 分串行（任务依次）与并发（任务并行，由系统开线程）。sync 阻塞当前线程等完成（易死锁，别在主队列 sync 主队列），async 派发后立即返回。主队列是串行、绑定主线程，所有 UI 更新必须在其执行。全局并发队列按 QoS（userInteractive→background）分优先级。dispatch_async(dispatch_get_main_queue()) 切回主线程。DispatchWorkItem、barrier（并发队列写保护）、group（等待完成）是常用原语。"
+    "answer": "DispatchQueue 分串行（任务依次）与并发（任务并行，由系统开线程）。sync 阻塞当前线程等完成（易死锁，别在主队列 sync 主队列），async 派发后立即返回。主队列是串行、绑定主线程，所有 UI 更新必须在其执行。全局并发队列按 QoS（userInteractive→background）分优先级。dispatch_async(dispatch_get_main_queue()) 切回主线程。DispatchWorkItem、barrier（并发队列写保护）、group（等待完成）是常用原语。",
+    "key": "ios-009"
   },
   {
     "category": "ios",
     "title": "死锁：主队列 sync",
     "summary": "在主线程向主队列 sync 派发必死锁。",
     "content": "为什么 dispatch_sync 到当前所在队列会死锁？",
-    "answer": "sync 会阻塞调用线程直到任务完成。若在主线程向主队列 dispatch_sync 一个任务，该任务需等主队列空闲才能执行，但主队列正被当前（阻塞的）调用占着——互相等待，死锁。同理串行队列里 sync 同一队列也死锁。避免：需要结果才用 sync 且确保不在目标队列；UI 回主线程用 async；后台计算完回主线程用 async。诊断：主线程卡死、无崩溃但界面冻住。"
+    "answer": "sync 会阻塞调用线程直到任务完成。若在主线程向主队列 dispatch_sync 一个任务，该任务需等主队列空闲才能执行，但主队列正被当前（阻塞的）调用占着——互相等待，死锁。同理串行队列里 sync 同一队列也死锁。避免：需要结果才用 sync 且确保不在目标队列；UI 回主线程用 async；后台计算完回主线程用 async。诊断：主线程卡死、无崩溃但界面冻住。",
+    "key": "ios-010"
   },
   {
     "category": "ios",
     "title": "async/await 与结构化并发",
     "summary": "取代回调地狱，actor 解决数据竞争。",
     "content": "Swift 并发模型（async/await、Task、actor）解决了什么？相比 GCD 有何优势？",
-    "answer": "async/await 用同步写法表达异步、消除回调嵌套；Task 提供结构化并发（父子关系、可取消、作用域隔离）；actor 用串行隔离保护可变状态、编译期防数据竞争（取代手写锁）；await 挂起不阻塞线程。优势：可读性、可取消、类型安全、编译器检查跨 actor 访问。配合 TaskGroup 并发聚合、MainActor 标注 UI 代码。迁移：用 async 包装旧回调（withCheckedThrowingContinuation）。注意 actor 隔离与 @MainActor。"
+    "answer": "async/await 用同步写法表达异步、消除回调嵌套；async let/TaskGroup 提供结构化并发（父子任务关系、可取消、作用域隔离）；actor 用串行隔离保护可变状态、编译期防数据竞争（取代手写锁）；await 挂起不阻塞线程。优势：可读性、可取消、类型安全、编译器检查跨 actor 访问。配合 TaskGroup 并发聚合、MainActor 标注 UI 代码。迁移：用 async 包装旧回调（withCheckedThrowingContinuation）。注意 actor 隔离与 @MainActor。",
+    "key": "ios-011"
   },
   {
     "category": "ios",
     "title": "Actor 与数据竞争",
     "summary": "actor 串行访问内部状态，隔离保护。",
     "content": "什么是 actor？它如何避免多线程数据竞争？",
-    "answer": "actor 是引用类型，对其可变状态的访问被串行化（同一时刻只有一个任务能进），编译器强制跨 actor 调用必须 await，从而在语言层面防止数据竞争（取代手动加锁）。适合共享可变状态（如缓存、计数器、单例状态）。访问 actor 属性/方法要 await；非隔离的不可变数据可直接读。相比 class+锁，actor 不易漏加锁、不易死锁。注意 actor 内不要做长阻塞（会堵其他调用者）。@MainActor 本质是一个跑主线程的全局 actor。"
+    "answer": "actor 是引用类型，对其可变状态的访问被串行化（同一时刻只有一个任务能进），编译器强制跨 actor 调用必须 await，从而在语言层面防止数据竞争（取代手动加锁）。适合共享可变状态（如缓存、计数器、单例状态）。访问 actor 属性/方法要 await；非隔离的不可变数据可直接读。相比 class+锁，actor 不易漏加锁、不易死锁。注意 actor 内不要做长阻塞（会堵其他调用者）。@MainActor 本质是一个跑主线程的全局 actor。",
+    "key": "ios-012"
   },
   {
     "category": "ios",
     "title": "SwiftUI 基础与声明式",
     "summary": "用 View 组合描述 UI，状态驱动刷新。",
     "content": "SwiftUI 与 UIKit 的命令式有何不同？什么是 View 协议？",
-    "answer": "UIKit 命令式（手动建视图、改属性、布局）。SwiftUI 声明式：用遵守 View 协议的结构体描述“给定状态应当长什么样“，状态变则框架自动重算并差分更新。View 是轻量值类型（body 返回子视图），不持有视图树；真正渲染由底层（UIKit/AppKit）托管。优势：代码即 UI、预览即所得、跨 Apple 平台共用、与状态绑定简洁。代价：复杂动画/遗留控件需 UIViewRepresentable 桥接 UIKit。"
+    "answer": "UIKit 命令式（手动建视图、改属性、布局）。SwiftUI 声明式：用遵守 View 协议的结构体描述“给定状态应当长什么样“，状态变则框架自动重算并差分更新。View 是轻量值类型（body 返回子视图），不持有视图树；真正渲染由底层（UIKit/AppKit）托管。优势：代码即 UI、预览即所得、跨 Apple 平台共用、与状态绑定简洁。代价：复杂动画/遗留控件需 UIViewRepresentable 桥接 UIKit。",
+    "key": "ios-013"
   },
   {
     "category": "ios",
     "title": "@State 与 @Binding",
     "summary": "State 私有可变源，Binding 子视图改父源。",
     "content": "SwiftUI 中 @State 和 @Binding 的区别与配合？",
-    "answer": "@State 是视图私有的单一可信源（值类型），其变化触发视图重绘，适合本视图拥有的临时 UI 状态（如开关、输入）。@Binding 是“引用他人状态的读写通道“，子视图通过它修改父视图的 @State 而不拥有数据（如 TextField 绑定文本）。父传 $state 给子的 Binding 参数。配合实现单向数据流：子改→父状态变→相关视图刷新。大量状态应上提到 ObservableObject/@StateObject，而非层层 @State。"
+    "answer": "@State 是视图私有的单一可信源（值类型），其变化触发视图重绘，适合本视图拥有的临时 UI 状态（如开关、输入）。@Binding 是“引用他人状态的读写通道“，子视图通过它修改父视图的 @State 而不拥有数据（如 TextField 绑定文本）。父传 $state 给子的 Binding 参数。配合实现单向数据流：子改→父状态变→相关视图刷新。大量状态应上提到 ObservableObject/@StateObject，而非层层 @State。",
+    "key": "ios-014"
   },
   {
     "category": "ios",
     "title": "@ObservedObject 与 @StateObject",
     "summary": "StateObject 持有，ObservedObject 仅观察他人。",
     "content": "@StateObject、@ObservedObject、@EnvironmentObject 各自生命周期？",
-    "answer": "@StateObject：视图“拥有“并创建 ObservableObject 实例，视图重建不重置（适合初始化 VM）。@ObservedObject：仅观察由父/外部传入的实例，视图重建若父重建可能传入新实例导致状态丢失（故子视图收 VM 用 ObservedObject，父用 StateObject 持有）。@EnvironmentObject：从环境中注入，跨多层共享（如全局用户、主题），免层层传参。ObservableObject 配合 @Published 通知刷新；iOS 17+ 可用 @Observable 宏更简洁。"
+    "answer": "@StateObject：视图“拥有“并创建 ObservableObject 实例，视图重建不重置（适合初始化 VM）。@ObservedObject：仅观察由父/外部传入的实例，视图重建若父重建可能传入新实例导致状态丢失（故子视图收 VM 用 ObservedObject，父用 StateObject 持有）。@EnvironmentObject：从环境中注入，跨多层共享（如全局用户、主题），免层层传参。ObservableObject 配合 @Published 通知刷新；iOS 17+ 可用 @Observable 宏更简洁。",
+    "key": "ios-015"
   },
   {
     "category": "ios",
     "title": "ObservableObject 与 @Published",
     "summary": "可观察对象，@Published 变更通知。",
     "content": "如何让 SwiftUI 视图在ViewModel 数据变化时刷新？",
-    "answer": "让数据类遵守 ObservableObject，用 @Published 标注属性，属性变更自动发 objectWillChange 通知，订阅它的视图（@StateObject/@ObservedObject）重绘。结构：ViewModel 持有 @Published 状态，View 只读/绑定，事件调 VM 方法改状态。iOS 17 引入 @Observable 宏（Observation 框架）：无需手动 @Published、精准到字段、零样板、性能更好。注意：@Published 在 willSet 通知，批量改可放 withMutation 或 objectWillChange.send 控制刷新时机。"
+    "answer": "让数据类遵守 ObservableObject，用 @Published 标注属性，属性变更自动发 objectWillChange 通知，订阅它的视图（@StateObject/@ObservedObject）重绘。结构：ViewModel 持有 @Published 状态，View 只读/绑定，事件调 VM 方法改状态。iOS 17 引入 @Observable 宏（Observation 框架）：无需手动 @Published、精准到字段、零样板、性能更好。注意：@Published 在 willSet 通知，批量修改前可手动调 objectWillChange.send() 一次性通知订阅方，统一控制刷新时机。",
+    "key": "ios-016"
   },
   {
     "category": "ios",
     "title": "SwiftUI 视图更新机制",
     "summary": "body 是计算属性，状态变重算并 diff。",
     "content": "SwiftUI 中为什么 View 是结构体？状态变化后如何更新？",
-    "answer": "View 是值类型结构体：轻量、可组合、无引用语义，每次 body 重算只是构建描述（不立即建原生视图）。状态（@State/@Published）变化时，SwiftUI 标记需更新的视图、重新调用其 body、与旧描述做差异（diff），只把变更应用到实际渲染层（UIKit UIView）。这避免手动 update。性能关键：body 应纯函数（无副作用）、不要在 body 里做重活、用 EquatableView/不透明返回减少重算、大列表用 LazyVStack 回收。"
+    "answer": "View 是值类型结构体：轻量、可组合、无引用语义，每次 body 重算只是构建描述（不立即建原生视图）。状态（@State/@Published）变化时，SwiftUI 标记需更新的视图、重新调用其 body、与旧描述做差异（diff），只把变更应用到实际渲染层（UIKit UIView）。这避免手动 update。性能关键：body 应纯函数（无副作用）、不要在 body 里做重活、用 EquatableView/不透明返回减少重算、大列表用 LazyVStack 回收。",
+    "key": "ios-017"
   },
   {
     "category": "ios",
     "title": "LazyVStack 与 List",
     "summary": "懒加载回收，大列表性能。",
     "content": "SwiftUI 里长列表用什么？List 与 ForEach/LazyVStack 关系？",
-    "answer": "长列表用 List 或 LazyVStack 内的 ForEach：二者都懒加载（只渲染可见项），滚动时回收离屏视图，性能远好于 VStack 一次性建全部。List 自带行分隔、编辑（删除/移动）、选中样式；LazyVStack 更自由（自定义卡片）。数据变化用 ForEach(id:) 配稳定 id 做差分动画。ScrollView+LazyVStack 组合实现自定义滚动容器。注意：@State 数组变更要等量替换并保 id 稳定，否则动画/状态异常。"
+    "answer": "长列表用 List 或 LazyVStack 内的 ForEach：二者都懒加载（只渲染可见项），List 会复用离屏视图，LazyVStack 只延迟创建、不做复用回收，性能都远好于 VStack 一次性建全部。List 自带行分隔、编辑（删除/移动）、选中样式；LazyVStack 更自由（自定义卡片）。数据变化用 ForEach(id:) 配稳定 id 做差分动画。ScrollView+LazyVStack 组合实现自定义滚动容器。注意：@State 数组变更要等量替换并保 id 稳定，否则动画/状态异常。",
+    "key": "ios-018"
   },
   {
     "category": "ios",
     "title": "协议（Protocol）与面向协议编程",
     "summary": "定义能力契约，可多遵循、可默认实现。",
     "content": "Swift 协议有什么用？POP（面向协议编程）相比继承优势？",
-    "answer": "Protocol 定义方法/属性契约，类型遵守即承诺实现，用于解耦、多态、依赖注入（面向接口）。Swift 支持协议扩展提供默认实现、带 where 约束、关联类型（associatedtype）做泛型协议。POP 相比类继承：可多遵守（组合优于继承）、值类型也能用、避免庞大的基类层级、更灵活。典型：ViewModel 遵守协议便于测试注入假实现、View 遵守 Identifiable/Hashable。注意协议 ABI 与 existential 开销（any 关键字）。"
+    "answer": "Protocol 定义方法/属性契约，类型遵守即承诺实现，用于解耦、多态、依赖注入（面向接口）。Swift 支持协议扩展提供默认实现、带 where 约束、关联类型（associatedtype）做泛型协议。POP 相比类继承：可多遵守（组合优于继承）、值类型也能用、避免庞大的基类层级、更灵活。典型：ViewModel 遵守协议便于测试注入假实现、View 遵守 Identifiable/Hashable。注意协议 ABI 与 existential 开销（any 关键字）。",
+    "key": "ios-019"
   },
   {
     "category": "ios",
     "title": "Extension 与协议扩展",
     "summary": "给已有类型加能力，不改动原定义。",
     "content": "Swift extension 能做什么？协议扩展有什么特别？",
-    "answer": "extension 给已有类型（含系统类型、结构体）追加方法/计算属性/下标/遵循协议，不能加存储属性（可用关联对象桥接 class）。用途：分类组织代码、给 String/UIView 加便利方法、遵守协议时把实现放扩展。协议扩展给协议提供默认实现（实现“mixin“），遵守者自动获得，亦可被重写。注意 extension 不能覆盖原方法（非重写语义）；对值类型扩展要留意 self _mutating。"
+    "answer": "extension 给已有类型（含系统类型、结构体）追加方法/计算属性/下标/遵循协议，不能加存储属性（可用关联对象桥接 class）。用途：分类组织代码、给 String/UIView 加便利方法、遵守协议时把实现放扩展。协议扩展给协议提供默认实现（实现“mixin“），遵守者自动获得，亦可被重写。注意 extension 不能覆盖原方法（非重写语义）；对值类型的扩展中，修改 self 的方法需标 mutating。",
+    "key": "ios-020"
   },
   {
     "category": "ios",
     "title": "泛型与 where 约束",
     "summary": "类型参数化，约束保证能力。",
     "content": "Swift 泛型解决什么问题？associatedtype 与 where 怎么用？",
-    "answer": "泛型让函数/类型适配多种类型且保留类型安全（如 Array<T>、Result<Success,Failure>），避免 Any 与强制转换。函数泛型 <T>，类型泛型 struct Stack<T>。约束：<T: Equatable> 要求能力，where 子句细粒度约束（where T: Comparable, U == Int）。协议用 associatedtype 声明占位类型，遵守者指定。泛型提升复用与性能（值类型免装箱）。SwiftUI 大量用泛型（some View 不透明返回、ViewBuilder）。"
+    "answer": "泛型让函数/类型适配多种类型且保留类型安全（如 Array<T>、Result<Success,Failure>），避免 Any 与强制转换。函数泛型 <T>，类型泛型 struct Stack<T>。约束：<T: Equatable> 要求能力，where 子句细粒度约束（where T: Comparable, U == Int）。协议用 associatedtype 声明占位类型，遵守者指定。泛型提升复用与性能（值类型免装箱）。SwiftUI 大量用泛型（some View 不透明返回、ViewBuilder）。",
+    "key": "ios-021"
   },
   {
     "category": "ios",
     "title": "Codable 与 JSON 解析",
     "summary": "Encodable/Decodable 自动编解码。",
     "content": "Swift 如何用 Codable 解析 JSON？字段名不一致怎么办？",
-    "answer": "遵守 Codable（=Decodable+Encodable）的类型可用 JSONDecoder/JSONEncoder 自动与 JSON 互转，省去手写解析。解码：JSONDecoder().decode(Model.self, from: data)。字段名映射：用 CodingKeys 枚举把属性映射到 JSON key（如 case userId = “user_id“）；复杂嵌套实现 init(from:) 自定义。日期/数据格式用 decoder.dateDecodingStrategy、keyDecodingStrategy(.convertFromSnakeCase) 自动下划线转驼峰。解析失败抛 error，需 try/catch。"
+    "answer": "遵守 Codable（=Decodable+Encodable）的类型可用 JSONDecoder/JSONEncoder 自动与 JSON 互转，省去手写解析。解码：JSONDecoder().decode(Model.self, from: data)。字段名映射：用 CodingKeys 枚举把属性映射到 JSON key（如 case userId = “user_id“）；复杂嵌套实现 init(from:) 自定义。日期/数据格式用 decoder.dateDecodingStrategy、keyDecodingStrategy(.convertFromSnakeCase) 自动下划线转驼峰。解析失败抛 error，需 try/catch。",
+    "key": "ios-022"
   },
   {
     "category": "ios",
     "title": "MVVM 在 iOS 中的实践",
     "summary": "Model 数据，View 声明式，ViewModel 桥接状态。",
     "content": "iOS 里 MVVM 各部分职责？ViewModel 如何与 View 解耦？",
-    "answer": "Model：领域/数据（网络、本地）。View（SwiftUI View 或 VC）：只渲染、发用户事件。ViewModel：持有 UI 状态（@Published）、调用用例、暴露给 View 绑定，不引用 View（避免循环，用弱/无引用）。View 用 @StateObject 持有 VM、观察 @Published 刷新。数据流：事件→VM 改状态→View 重绘。好处：可测（VM 不依赖 UI，可单元测试）、复用、关注点分离。配合 Combine/async 处理异步。"
+    "answer": "Model：领域/数据（网络、本地）。View（SwiftUI View 或 VC）：只渲染、发用户事件。ViewModel：持有 UI 状态（@Published）、调用用例、暴露给 View 绑定，不引用 View（避免循环，用弱/无引用）。View 用 @StateObject 持有 VM、观察 @Published 刷新。数据流：事件→VM 改状态→View 重绘。好处：可测（VM 不依赖 UI，可单元测试）、复用、关注点分离。配合 Combine/async 处理异步。",
+    "key": "ios-023"
   },
   {
     "category": "ios",
     "title": "Combine 框架基础",
     "summary": "发布者-订阅者，操作符链式转换。",
     "content": "Combine 的核心概念？与 async/await 如何取舍？",
-    "answer": "Combine 是响应式框架：Publisher 发值/完成/失败，Subscriber 订阅，Operator（map/filter/debounce/flatMap/merge）链式转换。用于绑定 UI（@Published 即 Publisher）、网络、表单校验。背压由 Subscriber 控制。与 async/await：Combine 适合长生命周期流（实时、多值、合并），async 适合一次性异步调用、可读性高。Swift 并发兴起后新代码多用 async/await，Combine 仍广泛存在于既有与 UI 绑定（@Published）。可互转（eraseToAnyPublisher/异步序列）。"
+    "answer": "Combine 是响应式框架：Publisher 发值/完成/失败，Subscriber 订阅，Operator（map/filter/debounce/flatMap/merge）链式转换。用于绑定 UI（@Published 即 Publisher）、网络、表单校验。背压由 Subscriber 控制。与 async/await：Combine 适合长生命周期流（实时、多值、合并），async 适合一次性异步调用、可读性高。Swift 并发兴起后新代码多用 async/await，Combine 仍广泛存在于既有与 UI 绑定（@Published）。可互转（eraseToAnyPublisher/异步序列）。",
+    "key": "ios-024"
   },
   {
     "category": "ios",
     "title": "代理模式（Delegate）",
     "summary": "委托回调，weak 引用防循环。",
     "content": "iOS 的 delegate 模式是什么？为什么要用 weak？",
-    "answer": "Delegate 是回调契约：对象把“某些事件由别人处理“声明为协议，持有 delegate 属性（weak），事件发生时代理方法通知委托方。典型：UITableViewDelegate、UITextFieldDelegate。用 weak 是因为委托方（如 VC）通常已强持有被委托对象（如 tableView），若 delegate 也强引用会形成循环，weak 打破。ObjC 用 @protocol，Swift 用 protocol + class 约束（@objc 或 AnyObject）以允许 weak。现代也可用闭包替代，但 delegate 更清晰表达多事件。"
+    "answer": "Delegate 是回调契约：对象把“某些事件由别人处理“声明为协议，持有 delegate 属性（weak），事件发生时代理方法通知委托方。典型：UITableViewDelegate、UITextFieldDelegate。用 weak 是因为委托方（如 VC）通常已强持有被委托对象（如 tableView），若 delegate 也强引用会形成循环，weak 打破。ObjC 用 @protocol，Swift 用 protocol + class 约束（@objc 或 AnyObject）以允许 weak。现代也可用闭包替代，但 delegate 更清晰表达多事件。",
+    "key": "ios-025"
   },
   {
     "category": "ios",
     "title": "通知中心（NotificationCenter）",
     "summary": "观察者广播，记得移除观察者。",
     "content": "NotificationCenter 用于什么？如何避免通知相关的内存问题？",
-    "answer": "用于跨组件、一对多广播（系统事件如键盘、前后台，或自定义通知）。addObserver 注册，post 发送，removeObserver 注销。内存注意：block 形式（addObserver(forName:object:queue:using:)）返回的观察者需持有并在 deinit remove（否则闭包捕获 self 易循环/重复接收）；selector 形式在 iOS 9+ 自动在 deinit 注销但 block 形式不自动。用 [weak self] 防循环。不要过度用通知（耦合隐式），简单的用闭包/delegate。"
+    "answer": "用于跨组件、一对多广播（系统事件如键盘、前后台，或自定义通知）。addObserver 注册，post 发送，removeObserver 注销。内存注意：block 形式（addObserver(forName:object:queue:using:)）返回的观察者需持有并在 deinit remove（否则闭包捕获 self 易循环/重复接收）；selector 形式在 iOS 9+ 自动在 deinit 注销但 block 形式不自动。用 [weak self] 防循环。不要过度用通知（耦合隐式），简单的用闭包/delegate。",
+    "key": "ios-026"
   },
   {
     "category": "ios",
     "title": "App 生命周期（SceneDelegate/AppDelegate）",
     "summary": "AppDelegate 全局，Scene 多窗口，SwiftUI 用 App 协议。",
     "content": "iOS App 的生命周期回调有哪些？SwiftUI App 生命周期怎么管理？",
-    "answer": "UIKit：AppDelegate 管进程级（didFinishLaunching、前后台切换），iOS 13+ 引入 SceneDelegate 管窗口场景（多窗口/iPad），生命周期在 scene 回调（willConnect/disconnect/enterForeground/background）。SwiftUI 用 @main struct 遵守 App，用 WindowGroup/Scene 声明 UI，生命周期用 @Environment(\\.scenePhase) 观察 active/inactive/background，或用 AppDelegateAdapter（UIApplicationDelegateAdaptor）桥接需要 AppDelegate 的能力（推送、三方初始化）。"
+    "answer": "UIKit：AppDelegate 管进程级（didFinishLaunching、前后台切换），iOS 13+ 引入 SceneDelegate 管窗口场景（多窗口/iPad），生命周期在 scene 回调（willConnect/disconnect/enterForeground/background）。SwiftUI 用 @main struct 遵守 App，用 WindowGroup/Scene 声明 UI，生命周期用 @Environment(\\.scenePhase) 观察 active/inactive/background，或用 @UIApplicationDelegateAdaptor 属性包装器（注入自定义 AppDelegate 实例）桥接需要 AppDelegate 的能力（推送、三方初始化）。",
+    "key": "ios-027"
   },
   {
     "category": "ios",
     "title": "URLSession 与网络请求",
     "summary": "dataTask 异步，配合 async/Decodable。",
     "content": "如何用 URLSession 发起网络请求并解析？",
-    "answer": "URLSession.shared/自定义配置发起 dataTask（回调）或 data(for:) async。步骤：构造 URLRequest（方法、头、body），resume()，在回调/await 拿到 (data, response, error)，检查 HTTP 状态码与 error，JSONDecoder 解码 Decodable。注意：主线程回调里更新 UI（async 用 @MainActor 或切主队列）；配置超时、缓存策略；用 URLSessionConfiguration 控制超时/代理/后台；大文件用 downloadTask。生产用封装（如基于 async 的 NetworkManager）统一错误处理与鉴权。"
+    "answer": "URLSession.shared/自定义配置发起 dataTask（回调）或 data(for:) async。步骤：构造 URLRequest（方法、头、body），resume()，在回调/await 拿到 (data, response, error)，检查 HTTP 状态码与 error，JSONDecoder 解码 Decodable。注意：主线程回调里更新 UI（async 用 @MainActor 或切主队列）；配置超时、缓存策略；用 URLSessionConfiguration 控制超时/代理/后台；大文件用 downloadTask。生产用封装（如基于 async 的 NetworkManager）统一错误处理与鉴权。",
+    "key": "ios-028"
   },
   {
     "category": "ios",
     "title": "URLCache 与网络缓存",
     "summary": "系统级 HTTP 缓存，可配内存/磁盘。",
     "content": "iOS 的网络层缓存是如何工作的？如何控制缓存策略？",
-    "answer": "URLSession 内置 URLCache（内存+磁盘），按 HTTP 缓存头（Cache-Control/ETag/Last-Modified）自动缓存响应，下次请求命中则直接用。策略：request.cachePolicy（useProtocolCachePolicy 默认按头；reloadIgnoringLocalCacheData 绕过；returnCacheDataElseLoad）。可自定义 URLCache(memoryCapacity:diskCapacity:) 设大小，甚至离线优先。配合 ETag 走 304。适合静态资源与可缓存接口；敏感/实时数据用忽略缓存。注意磁盘缓存受系统清理。"
+    "answer": "URLSession 内置 URLCache（内存+磁盘），按 HTTP 缓存头（Cache-Control/ETag/Last-Modified）自动缓存响应，下次请求命中则直接用。策略：request.cachePolicy（useProtocolCachePolicy 默认按头；reloadIgnoringLocalCacheData 绕过；returnCacheDataElseLoad）。可自定义 URLCache(memoryCapacity:diskCapacity:) 设大小，甚至离线优先。配合 ETag 走 304。适合静态资源与可缓存接口；敏感/实时数据用忽略缓存。注意磁盘缓存受系统清理。",
+    "key": "ios-029"
   },
   {
     "category": "ios",
     "title": "Core Data 与 SwiftData",
     "summary": "对象图持久化，SwiftData 是新版封装。",
     "content": "Core Data 与 SwiftData 各自定位？适合什么场景？",
-    "answer": "Core Data 是 Apple 的对象图与持久化框架（SQLite/二进制/内存），功能强（关系、谓词、迁移、并发队列），但样板多、学习曲线陡。SwiftData（iOS 17+）基于 Core Data、用 @Model 宏声明模型、与 SwiftUI 深度集成（@Query、环境管理上下文），大幅简化。适合结构化本地存储、离线优先、复杂查询。简单键值用 UserDefaults；大文件用文件系统；跨平台本项目用 Room。迁移要注意版本与映射模型。"
+    "answer": "Core Data 是 Apple 的对象图与持久化框架（SQLite/二进制/内存），功能强（关系、谓词、迁移、并发队列），但样板多、学习曲线陡。SwiftData（iOS 17+）基于 Core Data、用 @Model 宏声明模型、与 SwiftUI 深度集成（@Query、环境管理上下文），大幅简化。适合结构化本地存储、离线优先、复杂查询。简单键值用 UserDefaults；大文件用文件系统；跨平台需求可考虑 Realm/SQLDelight。迁移要注意版本与映射模型。",
+    "key": "ios-030"
   },
   {
     "category": "ios",
     "title": "UserDefaults 与 Keychain",
     "summary": "小偏好用 defaults，敏感用 Keychain。",
     "content": "UserDefaults 和 Keychain 分别存什么？",
-    "answer": "UserDefaults 存轻量偏好（设置、标志、小字典），plist 明文、非安全、进程级，App 卸载随删。Keychain 是系统级安全存储（加密、跨 App 同团队可共享、卸载仍保留），适合密码、token、密钥，配合 SecItem API 或库（KeychainAccess）。规则：非敏感设置用 UserDefaults；任何凭据/密钥用 Keychain；iOS 也可用 Keychain 防越狱读取（仍非绝对）。注意 UserDefaults 不适合存大对象（读写全量 plist）。"
+    "answer": "UserDefaults 存轻量偏好（设置、标志、小字典），plist 明文、非安全、进程级，App 卸载随删。Keychain 是系统级安全存储（加密、跨 App 同团队可共享、卸载仍保留），适合密码、token、密钥，配合 SecItem API 或库（KeychainAccess）。规则：非敏感设置用 UserDefaults；任何凭据/密钥用 Keychain；iOS 也可用 Keychain 防越狱读取（仍非绝对）。注意 UserDefaults 不适合存大对象（读写全量 plist）。",
+    "key": "ios-031"
   },
   {
     "category": "ios",
     "title": "视图渲染与离屏渲染",
     "summary": "圆角阴影遮罩易触发离屏渲染。",
     "content": "什么是离屏渲染（Offscreen Rendering）？哪些操作会触发？",
-    "answer": "离屏渲染：视图需要先渲染到离屏缓冲区再合成，开销大、掉帧。常见触发：圆角+裁剪（cornerRadius+masksToBounds 同时）、阴影（shadow 无明确路径）、mask、shouldRasterize、半透明模糊、组不透明 false 的 blend。优化：用贝塞尔路径画圆角、shadowPath 指定阴影形状、避免不必要的 masksToBounds、预光栅化（rasterize 复用但占内存）。调试：Instruments Core Animation 的 color Offscreen-Rendered 高亮。列表滚动卡顿常源于此。"
+    "answer": "离屏渲染：视图需要先渲染到离屏缓冲区再合成，开销大、掉帧。常见触发：圆角+裁剪（cornerRadius+masksToBounds 同时）、阴影（shadow 无明确路径）、mask、shouldRasterize、半透明模糊、组不透明 false 的 blend。优化：用贝塞尔路径画圆角、shadowPath 指定阴影形状、避免不必要的 masksToBounds、预光栅化（rasterize 复用但占内存）。调试：Instruments Core Animation 的 color Offscreen-Rendered 高亮。列表滚动卡顿常源于此。",
+    "key": "ios-032"
   },
   {
     "category": "ios",
     "title": "UITableView 性能优化",
     "summary": "复用 cell，主线程外准备数据。",
     "content": "UITableView 如何复用 Cell？卡顿怎么优化？",
-    "answer": "dequeueReusableCell(withIdentifier:for:) 复用离屏 Cell，避免反复创建；在 cellForRowAtIndexPath 只设数据、不新建视图、不在主线程做重活（图片解码/网络放异步）。优化：预估行高（estimatedRowHeight）减少计算、避免透明视图过多 blend、图片异步解码并缓存（SDWebImage）、复杂层级扁平化、避免每次 reloadData 全量（用 beginUpdates/ diff）。离屏渲染（圆角阴影）是滚动卡顿主因，按上条规避。"
+    "answer": "dequeueReusableCell(withIdentifier:for:) 复用离屏 Cell，避免反复创建；在 cellForRowAtIndexPath 只设数据、不新建视图、不在主线程做重活（图片解码/网络放异步）。优化：预估行高（estimatedRowHeight）减少计算、避免透明视图过多 blend、图片异步解码并缓存（SDWebImage）、复杂层级扁平化、避免每次 reloadData 全量（用 beginUpdates/ diff）。离屏渲染（圆角阴影）是滚动卡顿主因，按上条规避。",
+    "key": "ios-033"
   },
   {
     "category": "ios",
     "title": "自动释放池（AutoreleasePool）",
     "summary": "延迟释放，循环中防峰值。",
     "content": "什么是 AutoreleasePool？什么场景需要手动加？",
-    "answer": "AutoreleasePool 延迟对象的释放时机：被 autorelease 的对象在最近池 drain 时释放。主线程 RunLoop 每轮自动包一个池，所以通常不用管。需手动加的场景：大循环（for 里频繁创建临时对象，不及时释放会内存峰值暴涨，用 for { autorereleasepool { ... } }）、后台线程（非主线程默认没池，需自己包）、大批图片/字符串处理。Swift 用 withExtendedLifetime 或 ObjC 的 @autoreleasepool。正确用可显著降低内存峰值。"
+    "answer": "AutoreleasePool 延迟对象的释放时机：被 autorelease 的对象在最近池 drain 时释放。主线程 RunLoop 每轮自动包一个池，所以通常不用管。需手动加的场景：大循环（for 里频繁创建临时对象，不及时释放会内存峰值暴涨，用 for { autoreleasepool { ... } }）、自建线程（如 NSThread，默认没有自动池，需自己包）、大批图片/字符串处理。Swift 里用 autoreleasepool { ... }（对应 ObjC 的 @autoreleasepool）。正确用可显著降低内存峰值。",
+    "key": "ios-034"
   },
   {
     "category": "ios",
     "title": "Swift 错误处理（Error/throw）",
     "summary": "do/try/catch，throws 传播错误。",
     "content": "Swift 的错误处理机制？throws 与 rethrows 区别？",
-    "answer": "用 Error 协议 + throw 抛错，调用处 do{ try }catch{ } 捕获（catch 按类型、可转 String）。相比 ObjC NSError 指针，Swift 错误处理更显式。函数标 throws 表示可能失败、调用必须 try。rethrows：函数自身不抛错，但参数闭包抛错时才向上抛（如 map/filter），让不抛错的闭包调用更简洁。Result<T,E> 类型把成功/失败打包，适合异步回调风格。不要滥用 try? 吞错（除非确实可忽略），要区分可恢复与致命错误。"
+    "answer": "用 Error 协议 + throw 抛错，调用处 do{ try }catch{ } 捕获（catch 按类型、可转 String）。相比 ObjC NSError 指针，Swift 错误处理更显式。函数标 throws 表示可能失败、调用必须 try。rethrows：函数自身不抛错，但参数闭包抛错时才向上抛（如 map/filter），让不抛错的闭包调用更简洁。Result<T,E> 类型把成功/失败打包，适合异步回调风格。不要滥用 try? 吞错（除非确实可忽略），要区分可恢复与致命错误。",
+    "key": "ios-035"
   },
   {
     "category": "ios",
     "title": "KVO 与属性观察",
     "summary": "键值观察，SwiftUI 已取代。",
     "content": "KVO 是什么？Swift 里怎么用？为什么现在少用？",
-    "answer": "KVO（键值观察）监听对象属性变化（基于 ObjC runtime、需 @objc dynamic），observeValue 回调。Swift 用 NSKeyValueObservation（自动在失效时注销，较安全）。但现在 SwiftUI 的 @State/@Published、Combine 提供了更类型安全、更 Swift 化的观察方式，UIKit 也多用闭包/属性观察器（didSet）。KVO 易出错（路径字符串、线程、注销），仅在与需 KVO 的系统类（如 AVPlayer、scrollView.contentOffset）交互时仍需。注意主线程观察约定。"
+    "answer": "KVO（键值观察）监听对象属性变化（基于 ObjC runtime、需 @objc dynamic），observeValue 回调。Swift 用 NSKeyValueObservation（自动在失效时注销，较安全）。但现在 SwiftUI 的 @State/@Published、Combine 提供了更类型安全、更 Swift 化的观察方式，UIKit 也多用闭包/属性观察器（didSet）。KVO 易出错（路径字符串、线程、注销），仅在与需 KVO 的系统类（如 AVPlayer、scrollView.contentOffset）交互时仍需。注意主线程观察约定。",
+    "key": "ios-036"
   },
   {
     "category": "ios",
     "title": "属性观察器 willSet/didSet",
     "summary": "属性赋值前后插入逻辑。",
     "content": "willSet 和 didSet 分别在什么时候调用？用在哪？",
-    "answer": "willSet（赋值前，可拿到 newValue）、didSet（赋值后，可拿到 oldValue）是存储属性的观察器，在属性被赋值时自动调用（初始化器内赋值不触发）。用途：更新 UI、触发校验、同步其他状态、缓存失效。注意：在 didSet 里改自身会再次触发（小心递归）；与 property wrapper（@State/@Published）配合时要理解其包装语义；计算属性用 get/set 而非观察器。替代 KVO 做简单响应。"
+    "answer": "willSet（赋值前，可拿到 newValue）、didSet（赋值后，可拿到 oldValue）是存储属性的观察器，在属性被赋值时自动调用（初始化器内赋值不触发）。用途：更新 UI、触发校验、同步其他状态、缓存失效。注意：在 didSet 里改自身会再次触发（小心递归）；与 property wrapper（@State/@Published）配合时要理解其包装语义；计算属性用 get/set 而非观察器。替代 KVO 做简单响应。",
+    "key": "ios-037"
   },
   {
     "category": "ios",
     "title": "访问控制（open/public/internal/private）",
     "summary": "模块内外可见性，默认 internal。",
     "content": "Swift 的访问级别有哪些？open 与 public 区别？",
-    "answer": "private（同一文件/类型内）、fileprivate（同文件）、internal（同模块，默认）、public（跨模块可访问但不可子类化/重写）、open（跨模块可继承/重写，仅 class 成员）。规则：尽量收窄可见性（信息隐藏、API 清晰）；框架对外 API 用 public/open；模块内默认 internal。open 比 public 更宽松，仅 class 及其成员可用。在 SDK/组件化里正确设级别很重要，避免暴露内部实现。Swift 6 强化了并发隔离与访问边界。"
+    "answer": "private（同一文件/类型内）、fileprivate（同文件）、internal（同模块，默认）、public（跨模块可访问但不可子类化/重写）、open（跨模块可继承/重写，仅 class 成员）。规则：尽量收窄可见性（信息隐藏、API 清晰）；框架对外 API 用 public/open；模块内默认 internal。open 比 public 更宽松，仅 class 及其成员可用。在 SDK/组件化里正确设级别很重要，避免暴露内部实现。Swift 6 强化了并发隔离与访问边界。",
+    "key": "ios-038"
   },
   {
     "category": "ios",
     "title": "单例（Singleton）的写法与陷阱",
     "summary": "全局唯一实例，注意线程安全与测试。",
     "content": "Swift 单例怎么写？有什么缺点？",
-    "answer": "Swift 单例：static let shared = Instance()（全局let 线程安全、懒加载、推荐）。或用私有 init 防外部创建。缺点：全局可变状态难推理、隐式依赖、不利于单元测试（难替换）、易引发循环引用（单例持 self）、生命周期长占内存。规避：依赖注入替代硬编码单例、把状态降到局部或 actor 隔离、测试用协议注入假实例。单例适合真正全局唯一且无状态或受控状态（如网络管理器、用户会话）。"
+    "answer": "Swift 单例：static let shared = Instance()（全局let 线程安全、懒加载、推荐）。或用私有 init 防外部创建。缺点：全局可变状态难推理、隐式依赖、不利于单元测试（难替换）、易引发循环引用（单例持 self）、生命周期长占内存。规避：依赖注入替代硬编码单例、把状态降到局部或 actor 隔离、测试用协议注入假实例。单例适合真正全局唯一且无状态或受控状态（如网络管理器、用户会话）。",
+    "key": "ios-039"
   },
   {
     "category": "ios",
     "title": "响应者链（Responder Chain）",
     "summary": "事件从第一响应者向上传递。",
     "content": "iOS 的触摸/事件是怎么传递的？响应者链是什么？",
-    "answer": "触摸发生，系统从 window 经 hit-test（pointInside+遍历子视图）找到最上层命中视图（第一响应者），事件沿响应者链向上传递：当前视图→父视图→...→window→UIApplication→AppDelegate。链上任意 Responder 可重写 touchesBegan 等处理或继续上抛。用途：无接收者的事件（如 shake、运动、远程控制、编辑菜单）由上层处理；手势识别器优先于 touches。理解链条有助自定义事件路由与“点击穿透“调试。"
+    "answer": "触摸发生，系统从 window 经 hit-test（pointInside+遍历子视图）找到最上层命中视图（第一响应者），事件沿响应者链向上传递：当前视图→父视图→...→window→UIApplication→AppDelegate。链上任意 Responder 可重写 touchesBegan 等处理或继续上抛。用途：无接收者的事件（如 shake、运动、远程控制、编辑菜单）由上层处理；手势识别器优先于 touches。理解链条有助自定义事件路由与“点击穿透“调试。",
+    "key": "ios-040"
   },
   {
     "category": "ios",
     "title": "frame、bounds 与 center",
     "summary": "frame 相对父，bounds 相对自身。",
     "content": "UIView 的 frame 和 bounds 有什么区别？",
-    "answer": "frame：视图在父坐标系中的矩形（位置+大小），改 frame 影响在父中布局。bounds：视图自身坐标系（原点通常(0,0)，大小=内容尺寸），用于内部内容偏移（如 scrollView 滚动改 bounds.origin）。center：frame 中心点（相对父）。改 bounds.origin 会让子视图视觉移动但 frame 不变——这是 UIScrollView 滚动的原理。transform 会影响 frame 的计算。布局优先用 Auto Layout 约束而非直接改 frame。"
+    "answer": "frame：视图在父坐标系中的矩形（位置+大小），改 frame 影响在父中布局。bounds：视图自身坐标系（原点通常(0,0)，大小为视图自身尺寸），用于内部内容偏移（如 scrollView 滚动改 bounds.origin）。center：frame 中心点（相对父）。改 bounds.origin 会让子视图视觉移动但 frame 不变——这是 UIScrollView 滚动的原理。transform 会影响 frame 的计算。布局优先用 Auto Layout 约束而非直接改 frame。",
+    "key": "ios-041"
   },
   {
     "category": "ios",
     "title": "Safe Area 与安全区域",
     "summary": "避开刘海/状态栏/主页指示条。",
     "content": "Safe Area 是什么？布局为什么要基于它？",
-    "answer": "Safe Area 是系统界定的“不被刘海、状态栏、圆角、底部 Home 指示条遮挡“的可视区域。用 safeAreaInsets / safeAreaLayoutGuide 把内容约束在其内，避免被异形屏遮挡。Auto Layout 中相对 safeAreaLayoutGuide 而非 superview 布局。SwiftUI 用 .safeAreaInset / 默认忽略安全区（fullScreenCover 需注意），edgesIgnoringSafeArea 可延伸到安全区（如沉浸式图片）。正确处理保证各机型可读性与可点性。"
+    "answer": "Safe Area 是系统界定的“不被刘海、状态栏、圆角、底部 Home 指示条遮挡“的可视区域。用 safeAreaInsets / safeAreaLayoutGuide 把内容约束在其内，避免被异形屏遮挡。Auto Layout 中相对 safeAreaLayoutGuide 而非 superview 布局。SwiftUI 用 .safeAreaInset / 默认遵守安全区（fullScreenCover 需注意），ignoresSafeArea 可延伸到安全区（如沉浸式图片；edgesIgnoringSafeArea 已弃用）。正确处理保证各机型可读性与可点性。",
+    "key": "ios-042"
   },
   {
     "category": "ios",
     "title": "Instruments 性能分析",
     "summary": "Time Profiler/Allocations/Leaks 定位瓶颈。",
     "content": "如何用 Instruments 排查卡顿与内存问题？",
-    "answer": "Instruments 套件：Time Profiler 看 CPU 占用与调用栈（找主线程耗时函数、卡顿源）；Allocations 看内存分配与增长、定位未释放（结合 Generation 对比）；Leaks 检测循环引用/内存泄漏；Core Animation 看帧率与离屏渲染；Network 看请求。用法：Xcode 跑真机/模拟器→Profile→选模板→复现操作→分析。关键：主线程长任务、反复分配、循环引用、大图解码。配合 WWDC 的“Measure“习惯做性能预算。"
+    "answer": "Instruments 套件：Time Profiler 看 CPU 占用与调用栈（找主线程耗时函数、卡顿源）；Allocations 看内存分配与增长、定位未释放（结合 Generation 对比）；Leaks 检测循环引用/内存泄漏；Core Animation 看帧率与离屏渲染；Network 看请求。用法：Xcode 跑真机/模拟器→Profile→选模板→复现操作→分析。关键：主线程长任务、反复分配、循环引用、大图解码。配合 WWDC 的“Measure“习惯做性能预算。",
+    "key": "ios-043"
   },
   {
     "category": "ios",
     "title": "多线程数据竞争与锁",
     "summary": "串行队列/锁/actor 保护共享状态。",
     "content": "多个线程访问同一可变数据怎么保证安全？",
-    "answer": "数据竞争（race）导致未定义结果。保护手段：用串行队列（barrier 写、并发读）隔离、NSLock/os_unfair_lock 互斥、DispatchSemaphore、串行 actor（Swift 并发推荐）。原则：共享可变状态尽量降到最小、用值类型避免共享、必要时单一串行访问点。Swift 6 默认严格并发检查会编译期报错未隔离访问。避免在主线程做重活（卡 UI）、后台做 UI（崩溃）。优先 actor/串行队列，少用裸锁。"
+    "answer": "数据竞争（race）导致未定义结果。保护手段：用串行队列（barrier 写、并发读）隔离、NSLock/os_unfair_lock 互斥、DispatchSemaphore、串行 actor（Swift 并发推荐）。原则：共享可变状态尽量降到最小、用值类型避免共享、必要时单一串行访问点。Swift 6 默认严格并发检查会编译期报错未隔离访问。避免在主线程做重活（卡 UI）、后台做 UI（崩溃）。优先 actor/串行队列，少用裸锁。",
+    "key": "ios-044"
   },
   {
     "category": "ios",
     "title": "App 启动优化",
     "summary": "减动态库/初始化，用 dyld 指标。",
     "content": "如何优化 iOS App 启动时间？",
-    "answer": "启动分 pre-main（dyld 加载动态库、rebase/bind、ObjC 类注册、+load、静态初始化）与 main 之后（didFinishLaunching 到首帧）。优化：减少动态库（合并、转静态/删无用）、少 +load（改 initialize/懒加载）、精简 ObjC 类、延后三方初始化、首屏轻量、用 Storyboard 预编译、异步预取。测量：DYLD_PRINT_STATISTICS、Instruments App Launch、MetricKit。冷启动目标 <400ms 首帧。"
+    "answer": "启动分 pre-main（dyld 加载动态库、rebase/bind、ObjC 类注册、+load、静态初始化）与 main 之后（didFinishLaunching 到首帧）。优化：减少动态库（合并、转静态/删无用）、少 +load（改 initialize/懒加载）、精简 ObjC 类、延后三方初始化、首屏轻量、用 Storyboard 预编译、异步预取。测量：Instruments App Launch、Xcode Organizer/MetricKit 启动指标（DYLD_PRINT_STATISTICS 在 iOS 15+ 已移除）。冷启动目标 <400ms 首帧。",
+    "key": "ios-045"
   },
   {
     "category": "ios",
     "title": "证书、签名与 Provisioning",
     "summary": "开发/发布证书+描述文件，真机需配。",
     "content": "iOS 真机调试与上架为什么要签名？证书与描述文件分别是什么？",
-    "answer": "Apple 要求所有 App 经代码签名（私钥+证书）证明来源、防篡改，真机安装与上架必须。证书：开发（本机调试）或分发（上架/企业）；描述文件（Provisioning Profile）把证书、App ID、设备 UDID 绑在一起，声明可装设备与权限（推送等）。自动签名（Xcode 管）省心但团队需一致；手动签名更可控。常见坑：证书过期、设备未注册、Bundle ID 不匹配、Capabilities 未开。TestFlight 内部测试需加账号。"
+    "answer": "Apple 要求所有 App 经代码签名（私钥+证书）证明来源、防篡改，真机安装与上架必须。证书：开发（本机调试）或分发（上架/企业）；描述文件（Provisioning Profile）把证书、App ID、设备 UDID 绑在一起，声明可装设备与权限（推送等）。自动签名（Xcode 管）省心但团队需一致；手动签名更可控。常见坑：证书过期、设备未注册、Bundle ID 不匹配、Capabilities 未开。TestFlight 内部测试需加账号。",
+    "key": "ios-046"
   },
   {
     "category": "ios",
     "title": "App Thinning 与 Bitcode",
     "summary": "按设备裁剪资源与架构。",
     "content": "App Thinning 做了什么？为什么能减小下载体积？",
-    "answer": "App Thinning 按用户设备下发精简包：Slicing 只给对应架构/分辨率的资源（如 2x/3x 图只发所需）、按设备裁剪（arm64 等）；On-Demand Resources 把大资源放服务器按需下载；Bitcode（已弃用趋势）让 Apple 重编优化。结果用户下载更小、安装更快。Asset Catalog 配合自动 sliced。上线前用 App Store Connect 的变体报告查看各设备实际大小。注意通用资源不要误标特定分辨率。"
+    "answer": "App Thinning 按用户设备下发精简包：Slicing 只给对应架构/分辨率的资源（如 2x/3x 图只发所需）、按设备裁剪（arm64 等）；On-Demand Resources 把大资源放服务器按需下载；Bitcode（已弃用，Xcode 14 起不再支持）曾让 Apple 重编优化。结果用户下载更小、安装更快。Asset Catalog 配合自动 sliced。上线前用 App Store Connect 的变体报告查看各设备实际大小。注意通用资源不要误标特定分辨率。",
+    "key": "ios-047"
   },
   {
     "category": "ios",
     "title": "推送通知（APNs）",
     "summary": "设备 token + 服务端发，证书/key 鉴权。",
     "content": "iOS 远程推送的整体流程？开发需要什么？",
-    "answer": "流程：App 请求授权→系统向 APNs 取 deviceToken→App 上报服务端→服务端用证书/Auth Key 向 APNs 发负载（含 token、alert、badge、data）→APNs 推到设备→系统展示/唤醒。需：Capability 开 Push、注册 UNUserNotificationCenter、处理 token 与点击（UNNotificationResponse）。开发需 APNs 证书或 APNs Auth Key（p8，灵活）。静默推送（content-available）可后台刷新但受系统节流。注意权限与测试用沙盒/生产环境。"
+    "answer": "流程：App 请求授权→系统向 APNs 取 deviceToken→App 上报服务端→服务端用证书/Auth Key 向 APNs 发负载（含 token、alert、badge、data）→APNs 推到设备→系统展示/唤醒。需：Capability 开 Push、注册 UNUserNotificationCenter、处理 token 与点击（UNNotificationResponse）。开发需 APNs 证书或 APNs Auth Key（p8，灵活）。静默推送（content-available）可后台刷新但受系统节流。注意权限与测试用沙盒/生产环境。",
+    "key": "ios-048"
   },
   {
     "category": "ios",
     "title": "GCD Barrier 与读写锁",
     "summary": "并发队列 barrier 独占写。",
     "content": "如何用 GCD 实现多读单写的线程安全容器？",
-    "answer": "经典模式：用并发 DispatchQueue，读用 async（并发执行），写用 async(flags: .barrier) 派发——barrier 任务会等已有任务完成、且期间阻塞新任务，实现“读并发、写独占“。适用缓存、可变字典。替代：串行队列（读写都串行，简单但读无并发）、NSRecursiveLock、Swift actor（更现代、编译期安全）。注意 barrier 只在自定义并发队列有效（全局队列的 barrier 不保证独占，因被系统共享）。"
+    "answer": "经典模式：用并发 DispatchQueue，读用 async（并发执行），写用 async(flags: .barrier) 派发——barrier 任务会等已有任务完成、且期间阻塞新任务，实现“读并发、写独占“。适用缓存、可变字典。替代：串行队列（读写都串行，简单但读无并发）、NSRecursiveLock、Swift actor（更现代、编译期安全）。注意 barrier 只在自定义并发队列有效（全局队列的 barrier 不保证独占，因被系统共享）。",
+    "key": "ios-049"
   },
   {
     "category": "ios",
     "title": "Swift 枚举与关联值",
     "summary": "枚举可带数据，模式匹配。",
     "content": "Swift 枚举相比 C 枚举强在哪？关联值怎么用？",
-    "answer": "Swift 枚举是首选类型：可带关联值（如 enum Result { case success(Data); case failure(Error) }）、原始值（Int/String）、方法、计算属性、遵守协议、递归（indirect）。配合 switch 穷举（编译器检查漏 case）、模式匹配（where、元组、值绑定）表达力强。用途：状态机、结果、路由、配置。相比 C 枚举只是整型常量，Swift 枚举更安全、表达力高，是“用类型表达可能状态“的核心工具（替代 bool 标志堆）。"
+    "answer": "Swift 枚举是首选类型：可带关联值（如 enum Result { case success(Data); case failure(Error) }）、原始值（Int/String）、方法、计算属性、遵守协议、递归（indirect）。配合 switch 穷举（编译器检查漏 case）、模式匹配（where、元组、值绑定）表达力强。用途：状态机、结果、路由、配置。相比 C 枚举只是整型常量，Swift 枚举更安全、表达力高，是“用类型表达可能状态“的核心工具（替代 bool 标志堆）。",
+    "key": "ios-050"
   },
   {
     "category": "ios",
     "title": "Swift 协议默认实现与面向接口",
     "summary": "默认实现复用，依赖注入便于测试。",
     "content": "如何用协议实现依赖注入以便单元测试？",
-    "answer": "把服务（网络/存储）定义为协议，真实实现遵守它，使用者（VM/用例）只依赖协议并在初始化时由外部传入（构造注入）。测试时传入假实现（Stub/Mock）断言行为，不碰网络/数据库。配合协议扩展提供默认方法减少重复。这样既解耦又易测。Swift 的 protocol + 关联类型 + where 让抽象灵活。注意：过量抽象也增复杂度，简单内部依赖不必强行协议化。协议是“面向接口编程“在 Swift 的落地。"
+    "answer": "把服务（网络/存储）定义为协议，真实实现遵守它，使用者（VM/用例）只依赖协议并在初始化时由外部传入（构造注入）。测试时传入假实现（Stub/Mock）断言行为，不碰网络/数据库。配合协议扩展提供默认方法减少重复。这样既解耦又易测。Swift 的 protocol + 关联类型 + where 让抽象灵活。注意：过量抽象也增复杂度，简单内部依赖不必强行协议化。协议是“面向接口编程“在 Swift 的落地。",
+    "key": "ios-051"
   },
   {
     "category": "ios",
     "title": "UIKit 与 SwiftUI 互操作",
     "summary": "Representable 双向桥接。",
     "content": "如何在 SwiftUI 里使用 UIKit 控件？反过来呢？",
-    "answer": "SwiftUI 用 UIViewControllerRepresentable 包装 VC、UIViewRepresentable 包装视图（实现 make/ update/ 协调器 Coordinator 传 delegate），把 UIKit 能力（如 WKWebView、MKMapView、UIDocumentPicker）引入。UIKit 用 UIHostingController 嵌入 SwiftUI 视图。注意生命周期：Representable 的 update 会被频繁调用，要做好状态同步与去重；协调器（Coordinator）持有 delegate 并桥接回 SwiftUI（用 Binding/回调）。性能上 Representable 有少量桥接开销。"
+    "answer": "SwiftUI 用 UIViewControllerRepresentable 包装 VC、UIViewRepresentable 包装视图（实现 make/ update/ 协调器 Coordinator 传 delegate），把 UIKit 能力（如 WKWebView、MKMapView、UIDocumentPicker）引入。UIKit 用 UIHostingController 嵌入 SwiftUI 视图。注意生命周期：Representable 的 update 会被频繁调用，要做好状态同步与去重；协调器（Coordinator）持有 delegate 并桥接回 SwiftUI（用 Binding/回调）。性能上 Representable 有少量桥接开销。",
+    "key": "ios-052"
   },
   {
     "category": "ios",
     "title": "响应式编程与状态管理选型",
     "summary": "Combine/ObservableObject 或 @Observable。",
     "content": "iOS 状态管理有哪些主流方案？怎么选？",
-    "answer": "UIKit 时代：MVVM+Combine/RxSwift、MVC 轻量。SwiftUI 时代：@State（局部）、@StateObject/@ObservedObject+ObservableObject（VM，iOS 16 及前）、@Observable（iOS 17，更简洁）、@EnvironmentObject（跨层共享）、TCA（The Composer Architecture，函数式、可测、适合复杂）。选型看项目规模与团队：小 App 用 @State+@Observable 足够；复杂业务/需时间旅行用 TCA；团队统一最重要。关键是单向数据流与可测试，避免状态散落各处。"
+    "answer": "UIKit 时代：MVVM+Combine/RxSwift、MVC 轻量。SwiftUI 时代：@State（局部）、@StateObject/@ObservedObject+ObservableObject（VM，iOS 16 及前）、@Observable（iOS 17，更简洁）、@EnvironmentObject（跨层共享）、TCA（The Composable Architecture，函数式、可测、适合复杂）。选型看项目规模与团队：小 App 用 @State+@Observable 足够；复杂业务/需时间旅行用 TCA；团队统一最重要。关键是单向数据流与可测试，避免状态散落各处。",
+    "key": "ios-053"
   },
   {
     "category": "ios",
     "title": "iOS 沙盒与文件管理",
     "summary": "每 App 独立容器，Documents/Library/Caches。",
     "content": "iOS 沙盒目录结构？文件该存哪？",
-    "answer": "每个 App 有独立沙盒：Documents（用户数据，iCloud 可备份、iTunes 可见，适合重要文件）、Library/Caches（可重建、不备份、系统可清，缓存）、Library/Preferences（UserDefaults 落处）、tmp（临时，随时清）。获取用 FileManager + 搜索路径（.documentDirectory 等）或 FileManager.default.urls。不写绝对路径（容器 UUID 会变）。大文件用 Caches 并注意清理；用户文档用 Documents 但别塞缓存。iCloud 同步用 ubiquity 容器。"
+    "answer": "每个 App 有独立沙盒：Documents（用户数据，iCloud 可备份、iTunes 可见，适合重要文件）、Library/Caches（可重建、不备份、系统可清，缓存）、Library/Preferences（UserDefaults 落处）、tmp（临时，随时清）。获取用 FileManager + 搜索路径（.documentDirectory 等）或 FileManager.default.urls。不写绝对路径（容器 UUID 会变）。大文件用 Caches 并注意清理；用户文档用 Documents 但别塞缓存。iCloud 同步用 ubiquity 容器。",
+    "key": "ios-054"
   },
   {
     "category": "ios",
     "title": "图片异步加载与缓存",
     "summary": "SDWebImage/Kingfisher 解码缓存。",
     "content": "iOS 列表加载网络图片要注意什么？",
-    "answer": "直接在主线程下载解码会卡顿/阻塞。用库（SDWebImage/Kingfisher）：异步下载、内存+磁盘缓存、解码移到后台、列表复用自动取消错位请求、占位图、淡入、圆角处理。关键点：cell 复用时旧图可能被新 URL 覆盖（库已处理，但自定义要注意 cancel）；解码大图昂贵（downsample 到显示尺寸，用 ImageIO/CGImageSourceCreateThumbnailAtIndex）；缓存上限与清理；WebP 支持。避免把整图解码进内存再缩。"
+    "answer": "直接在主线程下载解码会卡顿/阻塞。用库（SDWebImage/Kingfisher）：异步下载、内存+磁盘缓存、解码移到后台、列表复用自动取消错位请求、占位图、淡入、圆角处理。关键点：cell 复用时旧图可能被新 URL 覆盖（库已处理，但自定义要注意 cancel）；解码大图昂贵（downsample 到显示尺寸，用 ImageIO/CGImageSourceCreateThumbnailAtIndex）；缓存上限与清理；WebP 支持。避免把整图解码进内存再缩。",
+    "key": "ios-055"
   },
   {
     "category": "ios",
     "title": "深浅拷贝（NSCopying）",
     "summary": "值类型自动拷贝，引用类型需实现 copy。",
     "content": "Swift 中值类型和引用类型的拷贝行为？如何让类可拷贝？",
-    "answer": "值类型（struct/enum/Array 等）赋值是深拷贝（写时复制 COW，逻辑拷贝、改时才真复制，省开销），互不影响。class 赋值是引用共享，一处改处处见。要让类有独立副本需实现 NSCopying（copy(with:)）做深拷贝，或提供 clone 方法。Foundation 的 NSString/NSData 等遵守 NSCopying/NSMutableCopying。注意：默认 class 赋值不是拷贝，误以为“复制“而改共享实例是常见 bug。模型用 struct 可天然避免。"
+    "answer": "值类型（struct/enum/Array 等）赋值是深拷贝（写时复制 COW，逻辑拷贝、改时才真复制，省开销），互不影响。class 赋值是引用共享，一处改处处见。要让类有独立副本需实现 NSCopying（copy(with:)）做深拷贝，或提供 clone 方法。Foundation 的 NSString/NSData 等遵守 NSCopying/NSMutableCopying。注意：默认 class 赋值不是拷贝，误以为“复制“而改共享实例是常见 bug。模型用 struct 可天然避免。",
+    "key": "ios-056"
   },
   {
     "category": "ios",
     "title": "App 前后台切换的资源管理",
     "summary": "后台暂停任务，必要时申请时间。",
     "content": "App 进入后台时该做什么？如何完成未竟任务？",
-    "answer": "进后台时系统很快挂起 App。应：保存用户状态、暂停动画/定时器、释放不必要内存/资源、停止网络轮询。若需在后台完成短任务（保存、上传），用 beginBackgroundTask(withName:expirationHandler:) 申请约 30s 宽限，完成或到期调用 endBackgroundTask，否则被杀。长后台用对应后台模式（音频、定位、VoIP、下载）。注意：后台不能做重 UI；过期 handler 必须调 end，否则崩溃。"
+    "answer": "进后台时系统很快挂起 App。应：保存用户状态、暂停动画/定时器、释放不必要内存/资源、停止网络轮询。若需在后台完成短任务（保存、上传），用 beginBackgroundTask(withName:expirationHandler:) 申请约 30s 宽限，完成或到期调用 endBackgroundTask，否则被杀。长后台用对应后台模式（音频、定位、VoIP、下载）。注意：后台不能做重 UI；过期 handler 必须调 end，否则崩溃。",
+    "key": "ios-057"
   },
   {
     "category": "ios",
     "title": "Swift 的 some 与 any（不透明/存在类型）",
     "summary": "some 固定具体类型，any 运行期擦除。",
     "content": "some View 和 any Protocol 分别是什么？为什么 View 用 some？",
-    "answer": "some T 是不透明返回类型：调用方知道是某具体类型但不暴露（编译器保留具体类型，性能好、支持关联类型），SwiftUI 的 body 返回 some View 即如此（既能用具体 View 又能隐藏实现、避免写超长类型）。any Protocol 是存在类型（装箱、运行期多态），失去具体类型信息、有少量开销，Swift 5.7 起协议作为类型须加 any。区别：some 编译期已知具体类型、零成本；any 运行期动态、灵活但有开销。协议约束用 <T: P>，值用 any P。"
+    "answer": "some T 是不透明返回类型：调用方知道是某具体类型但不暴露（编译器保留具体类型，性能好、支持关联类型），SwiftUI 的 body 返回 some View 即如此（既能用具体 View 又能隐藏实现、避免写超长类型）。any Protocol 是存在类型（装箱、运行期多态），失去具体类型信息、有少量开销，Swift 5.7 起协议作为类型须加 any。区别：some 编译期已知具体类型、零成本；any 运行期动态、灵活但有开销。协议约束用 <T: P>，值用 any P。",
+    "key": "ios-058"
   },
   {
     "category": "ios",
     "title": "UITableViewDiffableDataSource",
     "summary": "声明式数据源，自动 diff 动画。",
     "content": "Diffable Data Source 相比传统 dataSource 有什么优势？",
-    "answer": "UITableViewDiffableDataSource（及 UICollectionView 版）用快照（NSDiffableDataSourceSnapshot）描述“当前完整数据“，你只 apply(snapshot)，框架内部做 diff 并应用增删移动动画，避免手动 indexPath 计算的崩溃（经典 'invalid number of rows'）。用 SectionIdentifierType/ItemIdentifierType（需 Hashable）标识，稳定 id 保证动画正确。配合 CellRegistration 注册 cell。适合频繁变动列表、搜索过滤、分段，代码更稳更简洁。"
+    "answer": "UITableViewDiffableDataSource（及 UICollectionView 版）用快照（NSDiffableDataSourceSnapshot）描述“当前完整数据“，你只 apply(snapshot)，框架内部做 diff 并应用增删移动动画，避免手动 indexPath 计算的崩溃（经典 'invalid number of rows'）。用 SectionIdentifierType/ItemIdentifierType（需 Hashable）标识，稳定 id 保证动画正确。配合 CellRegistration 注册 cell。适合频繁变动列表、搜索过滤、分段，代码更稳更简洁。",
+    "key": "ios-059"
   },
   {
     "category": "ios",
     "title": "属性包装器（Property Wrapper）",
     "summary": "封装属性存取逻辑，@State/@Published 即此。",
     "content": "什么是属性包装器？@State/@AppStorage 是怎么实现的？",
-    "answer": "属性包装器（@propertyWrapper）把属性的读写逻辑封装进一个结构体，@ 标注的属性实际存于包装器的 wrappedValue。SwiftUI 的 @State/@Binding/@Environment/@AppStorage 都是包装器：@State 管理值并触发重绘，@AppStorage 直接读写 UserDefaults，@FetchRequest 读 Core Data。自定义包装器可实现校验、懒加载、线程检查等。注意包装器的 projectedValue（如 $state 的 Binding）。是 SwiftUI 状态体系的基石，也广泛用于通用横切逻辑。"
+    "answer": "属性包装器（@propertyWrapper）把属性的读写逻辑封装进一个结构体，@ 标注的属性实际存于包装器的 wrappedValue。SwiftUI 的 @State/@Binding/@Environment/@AppStorage 都是包装器：@State 管理值并触发重绘，@AppStorage 直接读写 UserDefaults，@FetchRequest 读 Core Data。自定义包装器可实现校验、懒加载、线程检查等。注意包装器的 projectedValue（如 $state 的 Binding）。是 SwiftUI 状态体系的基石，也广泛用于通用横切逻辑。",
+    "key": "ios-060"
   },
   {
     "category": "ios",
     "title": "iOS 内存警告与低内存处理",
     "summary": "收到警告清缓存，避免被终止。",
     "content": "收到系统内存警告时应如何处理？",
-    "answer": "系统内存紧张会发 UIApplication.didReceiveMemoryWarningNotification 并调 VC 的 didReceiveMemoryWarning。应：释放可重建的资源（大图、缓存、离屏视图）、清空 NSCache、保留必要数据。不处理会致系统杀进程（OOM），用户丢失状态。设计上：用 NSCache（自动响应警告清理）而非裸字典缓存大对象；图片用异步库自动管理；单例缓存设上限。配合 Instruments Allocations 验证峰值与释放。"
+    "answer": "系统内存紧张会发 UIApplication.didReceiveMemoryWarningNotification 并调 VC 的 didReceiveMemoryWarning。应：释放可重建的资源（大图、缓存、离屏视图）、清空 NSCache、保留必要数据。不处理会致系统杀进程（OOM），用户丢失状态。设计上：用 NSCache（自动响应警告清理）而非裸字典缓存大对象；图片用异步库自动管理；单例缓存设上限。配合 Instruments Allocations 验证峰值与释放。",
+    "key": "ios-061"
   },
   {
     "category": "ios",
     "title": "Swift 并发与 MainActor",
     "summary": "@MainActor 标注 UI 代码在主线程。",
     "content": "Swift 并发里如何保证 UI 更新在主线程？",
-    "answer": "用 @MainActor 标注类型/方法/属性，编译器保证其在主线程执行（UIKit/SwiftUI 的 UI 操作必须在主线程）。全局 MainActor 是跑主队列的 actor，UIViewController、UIView、SwiftUI 的 MainActor 绑定类型已默认标注。异步函数内更新 UI：用 await MainActor.run { ... } 或把方法标 @MainActor。结构化并发让线程切换显式且安全，避免 GCD 手动 dispatch_async 主队列易漏。注意：actor 隔离跨域访问必须 await。"
+    "answer": "用 @MainActor 标注类型/方法/属性，编译器保证其在主线程执行（UIKit/SwiftUI 的 UI 操作必须在主线程）。全局 MainActor 是跑主队列的 actor，UIViewController、UIView、SwiftUI 的 MainActor 绑定类型已默认标注。异步函数内更新 UI：用 await MainActor.run { ... } 或把方法标 @MainActor。结构化并发让线程切换显式且安全，避免 GCD 手动 dispatch_async 主队列易漏。注意：actor 隔离跨域访问必须 await。",
+    "key": "ios-062"
   },
   {
     "category": "ios",
     "title": "WKWebView 与 JS 交互",
     "summary": "messageHandlers 双向通信，谨慎注入。",
     "content": "WKWebView 如何实现原生与 H5 通信？",
-    "answer": "原生→H5：evaluateJavaScript(_:completionHandler:)。H5→原生：H5 调 webkit.messageHandlers.<name>.postMessage(...)，原生 WKScriptMessageHandler 接收（注意 remove 防泄漏，用弱引用）；注入用 WKUserScript。配置用 WKWebViewConfiguration（偏好、池、内容控制器）。注意：注入脚本与 evaluate 时机（dom 加载后）、XSS（不拼用户输入进 JS）、内存（WebView 较重、及时移除）、Cookie/UA 同步。比 UIWebView 快、省内存、进程隔离。"
+    "answer": "原生→H5：evaluateJavaScript(_:completionHandler:)。H5→原生：H5 调 webkit.messageHandlers.<name>.postMessage(...)，原生 WKScriptMessageHandler 接收（注意 remove 防泄漏，用弱引用）；注入用 WKUserScript。配置用 WKWebViewConfiguration（偏好、池、内容控制器）。注意：注入脚本与 evaluate 时机（dom 加载后）、XSS（不拼用户输入进 JS）、内存（WebView 较重、及时移除）、Cookie/UA 同步。比 UIWebView 快、省内存、进程隔离。",
+    "key": "ios-063"
   },
   {
     "category": "ios",
     "title": "MVC 在 UIKit 中的演变",
     "summary": "VC 易膨胀，衍生 MVVM/MVP/VIPER。",
     "content": "传统 iOS MVC 有什么问题？为什么会出现 MVVM？",
-    "answer": "UIKit 的 MVC 中 ViewController 同时承担控制与大量视图协调，易变成“Massive VC“（臃肿、难测、职责不清）。为解耦出现了 MVVM（VM 承载状态与逻辑、View 只绑定）、MVP（Presenter 隔离）、VIPER（更细：View/Interactor/Presenter/Entity/Router，适合大团队大项目）。核心是减轻 VC、把可测逻辑移出、单向数据流。SwiftUI 让 VC 概念弱化，MVVM 更自然（View+ViewModel）。选型看规模与可维护性。"
+    "answer": "UIKit 的 MVC 中 ViewController 同时承担控制与大量视图协调，易变成“Massive VC“（臃肿、难测、职责不清）。为解耦出现了 MVVM（VM 承载状态与逻辑、View 只绑定）、MVP（Presenter 隔离）、VIPER（更细：View/Interactor/Presenter/Entity/Router，适合大团队大项目）。核心是减轻 VC、把可测逻辑移出、单向数据流。SwiftUI 让 VC 概念弱化，MVVM 更自然（View+ViewModel）。选型看规模与可维护性。",
+    "key": "ios-064"
   },
   {
     "category": "ios",
     "title": "Swift 的 defer 与 guard",
     "summary": "defer 退出前清理，guard 提前返回。",
     "content": "defer 和 guard 各自解决了什么可读性/安全问题？",
-    "answer": "defer 块在函数返回前（无论正常/异常）逆序执行，适合成对资源清理（开/关、加/解锁、上下文 push/pop），确保不漏。guard 提前返回：条件不满足时立即退出，避免嵌套 if、让“快乐路径“平整、必须处理 else 分支。两者都提升早期返回与资源安全。defer 多个按 LIFO 执行；guard 的 let 绑定在后续作用域可用（不像 if let 限在块内）。是 Swift 控制流“早退“风格的核心。"
+    "answer": "defer 块在函数返回前（无论正常/异常）逆序执行，适合成对资源清理（开/关、加/解锁、上下文 push/pop），确保不漏。guard 提前返回：条件不满足时立即退出，避免嵌套 if、让“快乐路径“平整、必须处理 else 分支。两者都提升早期返回与资源安全。defer 多个按 LIFO 执行；guard 的 let 绑定在后续作用域可用（不像 if let 限在块内）。是 Swift 控制流“早退“风格的核心。",
+    "key": "ios-065"
   }
 ]

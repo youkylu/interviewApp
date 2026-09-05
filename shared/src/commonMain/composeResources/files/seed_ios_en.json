@@ -1,0 +1,522 @@
+[
+  {
+    "category": "ios",
+    "title": "UIViewController Lifecycle",
+    "summary": "loadView→viewDidLoad→viewWillAppear→viewDidAppear→disappearing→dealloc.",
+    "content": "Explain the complete lifecycle of UIViewController, and what are viewDidLoad and viewWillAppear each suited for?",
+    "answer": "Order: loadView (builds the view; generally no need to override when using IB/storyboard) → viewDidLoad (view loaded into memory; do one-time UI/data initialization) → viewWillAppear (about to appear; refresh data, register notifications — called on every appearance) → viewDidAppear (already visible; start animations/timers) → viewWillDisappear/viewDidDisappear (stop things) → dealloc (release). viewDidLoad runs only once, while viewWillAppear is called every time the view becomes visible — never put one-time initialization there.",
+    "key": "ios-001"
+  },
+  {
+    "category": "ios",
+    "title": "IBOutlet and IBAction",
+    "summary": "IBOutlet connects views, IBAction connects events.",
+    "content": "What are IBOutlet and IBAction? Why is IBOutlet declared weak?",
+    "answer": "IBOutlet is the marker that associates a code property with a view on a storyboard/xib; IBAction associates a method with a user event (taps, etc.). IBOutlet is usually weak: the view is already strongly referenced by the view hierarchy (the superview chain), so a strong reference from the controller would create unnecessary strong ownership — weak makes the outlet automatically nil out when the control is removed from the view tree, avoiding cycles. But if the control is a top-level view solely owned by the controller (e.g. added directly to the window as the root), it needs strong.",
+    "key": "ios-002"
+  },
+  {
+    "category": "ios",
+    "title": "Auto Layout and Constraints",
+    "summary": "Describe position and size with mathematical relations; the layout engine solves them.",
+    "content": "How does Auto Layout work? How do you troubleshoot constraint ambiguity?",
+    "answer": "Auto Layout uses constraints (NSLayoutConstraint) to describe geometric relations between views (equality, greater-or-equal, ratios, constants), and an engine solves for the frames that satisfy all constraints. Constraints must be sufficient and consistent: missing constraints cause ambiguity (undefined position), contradictory constraints cause conflicts (the system breaks one and logs a warning). Debugging: view.debugDescription, hasAmbiguousLayout, the red arrows in IB, and NSLayoutConstraint conflict logs (see which one got broken). Prefer UIStackView/Safe Area to reduce hand-written constraints, and always set translatesAutoresizingMaskIntoConstraints=false first.",
+    "key": "ios-003"
+  },
+  {
+    "category": "ios",
+    "title": "Swift Optionals",
+    "summary": "Optional expresses presence/absence explicitly; force unwrapping is dangerous.",
+    "content": "What problem do Swift optionals solve? Why is force unwrapping with ! discouraged?",
+    "answer": "Optional<T> is an enum with none/some cases that explicitly expresses 'may or may not have a value', bringing nullability into the type system — the compiler forces you to handle nil, avoiding Objective-C-style wild-pointer crashes. Ways to unwrap: if let/guard let for safe binding, ?? for default values, optional chaining a?.b?.c which short-circuits on nil. Force unwrapping ! crashes immediately when the value is nil; use it only where you know the value is non-nil, ideally at boundaries. Returning an Optional is a common Swift API contract (e.g. dictionary lookups).",
+    "key": "ios-004"
+  },
+  {
+    "category": "ios",
+    "title": "Value Types vs Reference Types",
+    "summary": "struct/enum are copied value types; class instances share references.",
+    "content": "What are the core differences between struct and class in Swift? When should you use a struct?",
+    "answer": "struct/enum are value types (copied on assignment/parameter passing, independent of each other, thread-safe, no reference-counting overhead); class is a reference type (shares one instance, managed by ARC). Swift recommends structs by default (models, configuration, small data) because they are predictable, easy to reason about, and avoid accidental sharing. Use class when you need inheritance, identity, or reference semantics (shared mutable state, notifications). Protocols can be conformed to by both. Array/Dictionary/String are all value types (copy-on-write, COW). Overusing class invites subtle implicit-sharing bugs.",
+    "key": "ios-005"
+  },
+  {
+    "category": "ios",
+    "title": "ARC and Reference Counting",
+    "summary": "Automatic reference counting: strong references increment; freed at zero.",
+    "content": "How does Swift's ARC manage memory? Why do leaks still happen?",
+    "answer": "ARC inserts retain/release at compile time: a strong reference increments the count, leaving scope decrements it, and the object is deinitialized at zero. Value types don't affect the count. The root cause of leaks is strong reference cycles: two objects strongly reference each other (e.g. a delegate not marked weak, a closure capturing self, a Timer holding its target until invalidated). Fix it by breaking the cycle with weak (may become nil, optional) or unowned (assumed alive, non-optional but crashes if dangling). Detect cycles with Instruments Leaks/Allocations. Use weak for IBOutlets.",
+    "key": "ios-006"
+  },
+  {
+    "category": "ios",
+    "title": "weak vs unowned",
+    "summary": "weak is optional and may become nil; unowned assumes it stays alive.",
+    "content": "When breaking a reference cycle, how do you choose between weak and unowned?",
+    "answer": "weak is optional: it automatically becomes nil when the referenced object is deallocated, so it's safe — suitable when the lifetime is uncertain or the referenced object may be released first (e.g. delegates, self captured in async closures). unowned is non-optional and assumes the referenced object always stays alive; accessing a deallocated object crashes — suitable when lifetimes strictly match (e.g. parent/child, where the child never outlives the parent). Rule of thumb: when in doubt, choose weak. After capturing [weak self] in a closure, use guard let self before accessing, to avoid repeated unwrapping.",
+    "key": "ios-007"
+  },
+  {
+    "category": "ios",
+    "title": "Closure Capture Lists and Reference Cycles",
+    "summary": "[weak self]/[unowned self] prevents closures strongly retaining self.",
+    "content": "Why does using self inside a closure easily cause a reference cycle? How do you write a capture list?",
+    "answer": "Closures strongly capture the objects they reference by default. If that object also strongly holds the closure (as a property, a Timer, an animation completion block), you get a cycle and the object is never released. Fix: capture list [weak self] or [unowned self], declaring a weak/unowned reference to self. Syntax: { [weak self] in guard let self = self else { return }; self.do() }. You can also capture [weak self] and then read only the specific properties you need. Be especially careful in GCD/animations/Combine subscriptions. Closures passed around together with self need explicit capture annotations.",
+    "key": "ios-008"
+  },
+  {
+    "category": "ios",
+    "title": "GCD and DispatchQueue",
+    "summary": "Serial/concurrent queues, sync/async; refresh UI on the main queue.",
+    "content": "What's the difference between serial and concurrent queues in GCD? What's special about the main queue?",
+    "answer": "DispatchQueue comes in serial (tasks execute one after another) and concurrent (tasks run in parallel, with threads supplied by the system) flavors. sync blocks the current thread until the task finishes (deadlock-prone — never sync onto the main queue from the main queue); async dispatches and returns immediately. The main queue is serial and bound to the main thread; all UI updates must run on it. Global concurrent queues are prioritized by QoS (userInteractive→background). Use dispatch_async(dispatch_get_main_queue()) to hop back to the main thread. DispatchWorkItem, barriers (write protection on a concurrent queue), and groups (waiting for completion) are common primitives.",
+    "key": "ios-009"
+  },
+  {
+    "category": "ios",
+    "title": "Deadlock: sync on the Main Queue",
+    "summary": "Dispatching sync to the main queue from the main thread always deadlocks.",
+    "content": "Why does dispatch_sync onto the queue you're currently running on deadlock?",
+    "answer": "sync blocks the calling thread until the task completes. If you dispatch_sync a task to the main queue from the main thread, the task must wait for the main queue to be free, but the main queue is occupied by the current (blocked) call — they wait on each other: deadlock. Likewise, syncing to the same serial queue from within it deadlocks. Avoidance: use sync only when you need the result and make sure you're not on the target queue; use async to return to the main thread for UI; use async when background work completes and posts back. Diagnosis: main thread stuck, no crash but the UI freezes.",
+    "key": "ios-010"
+  },
+  {
+    "category": "ios",
+    "title": "async/await and Structured Concurrency",
+    "summary": "Replaces callback hell; actors solve data races.",
+    "content": "What does Swift's concurrency model (async/await, Task, actor) solve? What are its advantages over GCD?",
+    "answer": "async/await expresses asynchrony with synchronous-looking code and eliminates nested callbacks; async let/TaskGroup provide structured concurrency (parent/child relationships, cancellation, scope isolation); actors serialize access to protect mutable state and prevent data races at compile time (replacing hand-written locks); await suspends without blocking the thread. Advantages: readability, cancellability, type safety, and compiler-checked cross-actor access. Combine with TaskGroup for concurrent aggregation, and annotate UI code with @MainActor. Migration: wrap legacy callbacks with async (withCheckedThrowingContinuation). Watch out for actor isolation and @MainActor.",
+    "key": "ios-011"
+  },
+  {
+    "category": "ios",
+    "title": "Actors and Data Races",
+    "summary": "An actor serializes access to its internal state — isolation as protection.",
+    "content": "What is an actor? How does it avoid multi-threaded data races?",
+    "answer": "An actor is a reference type whose mutable state is accessed serially (only one task can be inside at a time); the compiler enforces that cross-actor calls must await, preventing data races at the language level (replacing manual locking). Suited to shared mutable state (caches, counters, singleton state). Accessing an actor's properties/methods requires await; nonisolated immutable data can be read directly. Compared with class+locks, actors make it hard to forget locking and hard to deadlock. Note: don't do long blocking work inside an actor (it stalls other callers). @MainActor is essentially a global actor running on the main thread.",
+    "key": "ios-012"
+  },
+  {
+    "category": "ios",
+    "title": "SwiftUI Basics and Declarative UI",
+    "summary": "Compose Views to describe UI; state drives refresh.",
+    "content": "How does SwiftUI differ from UIKit's imperative approach? What is the View protocol?",
+    "answer": "UIKit is imperative (manually build views, mutate properties, lay out). SwiftUI is declarative: a struct conforming to View describes 'what the UI should look like for a given state'; when state changes the framework re-evaluates and diffs the update. A View is a lightweight value type (body returns subviews) that doesn't own the view tree; actual rendering is managed by the underlying platform (UIKit/AppKit). Advantages: code is UI, previews match results, shared across Apple platforms, concise state binding. Trade-off: complex animations or legacy controls require bridging UIKit via UIViewRepresentable.",
+    "key": "ios-013"
+  },
+  {
+    "category": "ios",
+    "title": "@State and @Binding",
+    "summary": "@State is a private mutable source of truth; @Binding lets child views mutate the parent's source.",
+    "content": "What's the difference between @State and @Binding in SwiftUI, and how do they work together?",
+    "answer": "@State is a view-private source of truth (value type) whose changes trigger view re-renders — suitable for temporary UI state owned by this view (toggles, input). @Binding is a read-write channel 'referencing someone else's state'; a child view uses it to modify the parent's @State without owning the data (e.g. TextField bound to text). The parent passes $state into the child's Binding parameter. Together they enable one-way data flow: child edits → parent state changes → related views refresh. For substantial state, lift it into an ObservableObject/@StateObject instead of threading @State through every layer.",
+    "key": "ios-014"
+  },
+  {
+    "category": "ios",
+    "title": "@ObservedObject vs @StateObject",
+    "summary": "StateObject owns; ObservedObject only observes what's handed in.",
+    "content": "What are the lifecycles of @StateObject, @ObservedObject, and @EnvironmentObject?",
+    "answer": "@StateObject: the view 'owns' and creates the ObservableObject instance; recreating the view doesn't reset it (right for initializing a VM). @ObservedObject: only observes an instance passed in from a parent/external source; if the parent is recreated and passes a new instance, state is lost (so children receive a VM via ObservedObject while the parent holds it with StateObject). @EnvironmentObject: injected from the environment, shared across many layers (global user, theme) without passing parameters down every level. ObservableObject works with @Published to notify refreshes; on iOS 17+ the @Observable macro is simpler.",
+    "key": "ios-015"
+  },
+  {
+    "category": "ios",
+    "title": "ObservableObject and @Published",
+    "summary": "Observable object; @Published emits change notifications.",
+    "content": "How do you make a SwiftUI view refresh when the ViewModel's data changes?",
+    "answer": "Make the data class conform to ObservableObject and annotate properties with @Published; property changes automatically fire objectWillChange, and subscribed views (@StateObject/@ObservedObject) re-render. Structure: the ViewModel holds @Published state, the View only reads/binds, and events call VM methods that mutate state. iOS 17 introduced the @Observable macro (Observation framework): no manual @Published, field-level precision, zero boilerplate, better performance. Note: @Published notifies at willSet; for batch mutations, call objectWillChange.send() before the changes to control refresh timing.",
+    "key": "ios-016"
+  },
+  {
+    "category": "ios",
+    "title": "SwiftUI View Update Mechanism",
+    "summary": "body is a computed property; state changes re-evaluate and diff.",
+    "content": "Why is a SwiftUI View a struct? How does updating work after state changes?",
+    "answer": "View is a value-type struct: lightweight, composable, no reference semantics; each body re-evaluation just builds a description (no native views are created immediately). When state (@State/@Published) changes, SwiftUI marks the views that need updating, re-invokes their body, diffs against the previous description, and applies only the changes to the actual rendering layer (UIKit UIViews). This eliminates manual updates. Performance essentials: body should be a pure function (no side effects), avoid heavy work inside body, use EquatableView/opaque return types to reduce re-evaluation, and use LazyVStack for large lists to recycle views.",
+    "key": "ios-017"
+  },
+  {
+    "category": "ios",
+    "title": "LazyVStack and List",
+    "summary": "Lazy loading and recycling for large-list performance.",
+    "content": "What should you use for long lists in SwiftUI? How do List and ForEach/LazyVStack relate?",
+    "answer": "For long lists use List, or ForEach inside a LazyVStack: both are lazy (rendering only visible items) — List recycles offscreen views, while LazyVStack merely defers creation without reuse — far outperforming VStack which builds everything at once. List ships with row separators, editing (delete/move), and selection styling; LazyVStack is more flexible (custom cards). Use ForEach(id:) with stable ids for data changes to get diff-based animations. Combine ScrollView+LazyVStack for custom scrolling containers. Note: when an @State array changes, replace it wholesale and keep ids stable, otherwise animations/state behave oddly.",
+    "key": "ios-018"
+  },
+  {
+    "category": "ios",
+    "title": "Protocols and Protocol-Oriented Programming",
+    "summary": "Define capability contracts; multiple conformance and default implementations.",
+    "content": "What are Swift protocols used for? What does POP (protocol-oriented programming) offer over inheritance?",
+    "answer": "A protocol defines a contract of methods/properties; conforming types promise to implement it — used for decoupling, polymorphism, and dependency injection (programming to an interface). Swift supports protocol extensions with default implementations, where clauses, and associated types (associatedtype) for generic protocols. POP vs class inheritance: multiple conformances (composition over inheritance), works with value types too, avoids huge base-class hierarchies, more flexible. Typical uses: a ViewModel conforming to a protocol for testable fake injection, Views conforming to Identifiable/Hashable. Mind protocol ABI and existential overhead (the any keyword).",
+    "key": "ios-019"
+  },
+  {
+    "category": "ios",
+    "title": "Extensions and Protocol Extensions",
+    "summary": "Add capabilities to existing types without touching the original definition.",
+    "content": "What can Swift extensions do? What's special about protocol extensions?",
+    "answer": "An extension adds methods/computed properties/subscripts/conformances to an existing type (including system types and structs); it cannot add stored properties (associated objects can bridge that for classes). Uses: organizing code by category, convenience methods on String/UIView, and putting protocol implementations in extensions. A protocol extension provides default implementations (a 'mixin'), which conformers get automatically and may override. Note that extensions cannot override existing methods (no override semantics); when extending value types, methods that mutate self must be marked mutating.",
+    "key": "ios-020"
+  },
+  {
+    "category": "ios",
+    "title": "Generics and where Clauses",
+    "summary": "Parameterize types; constraints guarantee capabilities.",
+    "content": "What problem do Swift generics solve? How are associatedtype and where used?",
+    "answer": "Generics let functions/types work across many types while preserving type safety (e.g. Array<T>, Result<Success, Failure>), avoiding Any and forced casts. Function generics use <T>; type generics like struct Stack<T>. Constraints: <T: Equatable> requires a capability; where clauses add fine-grained constraints (where T: Comparable, U == Int). Protocols declare placeholder types with associatedtype, and conformers specify them. Generics improve reuse and performance (value types, no boxing). SwiftUI uses generics heavily (opaque some View returns, ViewBuilder).",
+    "key": "ios-021"
+  },
+  {
+    "category": "ios",
+    "title": "Codable and JSON Parsing",
+    "summary": "Encodable/Decodable give automatic encode/decode.",
+    "content": "How do you parse JSON with Codable in Swift? What if field names don't match?",
+    "answer": "Types conforming to Codable (= Decodable + Encodable) convert to/from JSON automatically via JSONDecoder/JSONEncoder, sparing hand-written parsing. Decoding: JSONDecoder().decode(Model.self, from: data). Field-name mapping: use a CodingKeys enum to map properties to JSON keys (e.g. case userId = \"user_id\"); for complex nesting implement init(from:) yourself. Date/data formats use decoder.dateDecodingStrategy, and keyDecodingStrategy(.convertFromSnakeCase) converts snake_case to camelCase automatically. Decoding failures throw, so wrap in try/catch.",
+    "key": "ios-022"
+  },
+  {
+    "category": "ios",
+    "title": "MVVM in Practice on iOS",
+    "summary": "Model holds data, View is declarative, ViewModel bridges state.",
+    "content": "What are the responsibilities of each part in MVVM on iOS? How does the ViewModel stay decoupled from the View?",
+    "answer": "Model: domain/data (networking, local storage). View (SwiftUI View or VC): only renders and emits user events. ViewModel: holds UI state (@Published), calls use cases, exposes state for View binding, and never references the View (avoiding cycles, via weak/no references). The View holds the VM with @StateObject and observes @Published for refreshes. Data flow: event → VM mutates state → View re-renders. Benefits: testable (VM has no UI dependency, unit-testable), reusable, separation of concerns. Pair with Combine/async for asynchronous work.",
+    "key": "ios-023"
+  },
+  {
+    "category": "ios",
+    "title": "Combine Framework Basics",
+    "summary": "Publisher-subscriber with chainable operators.",
+    "content": "What are Combine's core concepts? How do you choose between Combine and async/await?",
+    "answer": "Combine is a reactive framework: Publisher emits values/completion/failure, Subscriber subscribes, and Operators (map/filter/debounce/flatMap/merge) transform in chains. Used for UI binding (@Published is a Publisher), networking, and form validation. Backpressure is controlled by the Subscriber. vs async/await: Combine suits long-lived streams (real-time, multi-value, merging), while async suits one-shot async calls with high readability. With Swift concurrency's rise, new code mostly uses async/await, but Combine remains widespread in existing code and UI binding (@Published). They interconvert (eraseToAnyPublisher/async sequences).",
+    "key": "ios-024"
+  },
+  {
+    "category": "ios",
+    "title": "The Delegate Pattern",
+    "summary": "Delegated callbacks with weak references to prevent cycles.",
+    "content": "What is the delegate pattern on iOS? Why must the delegate be weak?",
+    "answer": "A delegate is a callback contract: an object declares 'certain events will be handled by someone else' as a protocol and holds a delegate property (weak); when events occur it notifies the delegate through protocol methods. Typical: UITableViewDelegate, UITextFieldDelegate. weak is required because the delegating party (e.g. a VC) usually already strongly owns the delegated object (e.g. the tableView); if delegate were also strong you'd get a cycle, and weak breaks it. ObjC uses @protocol; Swift uses protocol with a class constraint (@objc or AnyObject) to allow weak. Closures can replace delegates nowadays, but a delegate expresses multiple events more clearly.",
+    "key": "ios-025"
+  },
+  {
+    "category": "ios",
+    "title": "NotificationCenter",
+    "summary": "Observer broadcasting; remember to remove observers.",
+    "content": "What is NotificationCenter used for? How do you avoid memory problems related to notifications?",
+    "answer": "It broadcasts one-to-many across components (system events like the keyboard or foreground/background transitions, or custom notifications). addObserver registers, post sends, removeObserver unregisters. Memory caveats: the observer returned by the block form (addObserver(forName:object:queue:using:)) must be retained and removed in deinit (otherwise the closure capturing self easily cycles / keeps receiving); the selector form auto-unregisters on deinit since iOS 9+, but the block form does not. Use [weak self] to prevent cycles. Don't overuse notifications (implicit coupling); prefer closures/delegates for simple cases.",
+    "key": "ios-026"
+  },
+  {
+    "category": "ios",
+    "title": "App Lifecycle (SceneDelegate/AppDelegate)",
+    "summary": "AppDelegate is process-wide, Scenes handle multiple windows; SwiftUI uses the App protocol.",
+    "content": "What lifecycle callbacks does an iOS app have? How is the app lifecycle managed in SwiftUI?",
+    "answer": "UIKit: AppDelegate handles process-level events (didFinishLaunching, foreground/background transitions); iOS 13+ introduced SceneDelegate for window scenes (multi-window/iPad), with lifecycle in scene callbacks (willConnect/disconnect/enterForeground/background). SwiftUI uses an @main struct conforming to App, declares UI with WindowGroup/Scene, and observes the lifecycle via @Environment(\\.scenePhase) for active/inactive/background, or bridges AppDelegate capabilities (push, third-party init) with UIApplicationDelegateAdaptor.",
+    "key": "ios-027"
+  },
+  {
+    "category": "ios",
+    "title": "URLSession and Networking",
+    "summary": "dataTask is async; pair with async/Decodable.",
+    "content": "How do you make a network request with URLSession and parse the response?",
+    "answer": "Use URLSession.shared or a custom configuration, then dataTask (callback) or the async data(for:). Steps: build a URLRequest (method, headers, body), resume(), get (data, response, error) in the callback/await, check the HTTP status code and error, and decode with JSONDecoder into a Decodable. Notes: update UI on the main thread in callbacks (with async use @MainActor or hop to the main queue); configure timeouts and cache policy; use URLSessionConfiguration to control timeout/proxy/background; use downloadTask for large files. In production, wrap it (e.g. an async-based NetworkManager) to unify error handling and auth.",
+    "key": "ios-028"
+  },
+  {
+    "category": "ios",
+    "title": "URLCache and Network Caching",
+    "summary": "System-level HTTP caching with configurable memory/disk.",
+    "content": "How does iOS's network-layer caching work? How do you control the caching policy?",
+    "answer": "URLSession ships with URLCache (memory + disk) that caches responses automatically according to HTTP caching headers (Cache-Control/ETag/Last-Modified) and serves subsequent hits directly. Policy: request.cachePolicy (useProtocolCachePolicy follows headers by default; reloadIgnoringLocalCacheData bypasses; returnCacheDataElseLoad). You can size a custom URLCache(memoryCapacity:diskCapacity:), even going offline-first. Pair with ETag for 304s. Suited to static resources and cacheable endpoints; sensitive/real-time data should ignore the cache. Note the disk cache is subject to system cleanup.",
+    "key": "ios-029"
+  },
+  {
+    "category": "ios",
+    "title": "Core Data and SwiftData",
+    "summary": "Object-graph persistence; SwiftData is the modern wrapper.",
+    "content": "What are Core Data and SwiftData each for? Which scenarios fit them?",
+    "answer": "Core Data is Apple's object-graph and persistence framework (SQLite/binary/in-memory): powerful (relationships, predicates, migrations, concurrent queues) but boilerplate-heavy with a steep learning curve. SwiftData (iOS 17+) is built on Core Data, declares models with the @Model macro, and integrates deeply with SwiftUI (@Query, environment-managed contexts), greatly simplifying things. Suited to structured local storage, offline-first, complex queries. Simple key-value goes to UserDefaults; large files go to the file system. Migrations require attention to versions and mapping models.",
+    "key": "ios-030"
+  },
+  {
+    "category": "ios",
+    "title": "UserDefaults and Keychain",
+    "summary": "Small preferences go to defaults; secrets go to the Keychain.",
+    "content": "What belongs in UserDefaults and what in the Keychain?",
+    "answer": "UserDefaults stores lightweight preferences (settings, flags, small dictionaries) — plaintext plist, not secure, process-level, deleted when the app is uninstalled. The Keychain is system-level secure storage (encrypted, shareable across apps of the same team, survives uninstall) suited to passwords, tokens, keys, via the SecItem API or libraries (KeychainAccess). Rules: non-sensitive settings in UserDefaults; any credentials/keys in the Keychain; on iOS the Keychain can also help against jailbreak reads (still not absolute). Note UserDefaults isn't for large objects (it reads/writes the whole plist).",
+    "key": "ios-031"
+  },
+  {
+    "category": "ios",
+    "title": "View Rendering and Offscreen Rendering",
+    "summary": "Corners, shadows, and masks easily trigger offscreen rendering.",
+    "content": "What is offscreen rendering? Which operations trigger it?",
+    "answer": "Offscreen rendering means the view must render into an offscreen buffer before compositing — expensive, causes dropped frames. Common triggers: rounded corners + clipping (cornerRadius with masksToBounds together), shadows without an explicit path, masks, shouldRasterize, translucent blur, group-opacity-false blending. Optimizations: draw corners with a Bézier path, set shadowPath, avoid unnecessary masksToBounds, pre-rasterize (rasterize for reuse at the cost of memory). Debug with Instruments Core Animation's 'Color Offscreen-Rendered' highlight. This is a common cause of choppy list scrolling.",
+    "key": "ios-032"
+  },
+  {
+    "category": "ios",
+    "title": "UITableView Performance Optimization",
+    "summary": "Reuse cells; prepare data off the main thread.",
+    "content": "How does UITableView reuse cells? How do you fix scrolling jank?",
+    "answer": "dequeueReusableCell(withIdentifier:for:) reuses offscreen cells, avoiding repeated creation; in cellForRowAtIndexPath only set data — don't create views, and don't do heavy work on the main thread (image decoding/network go async). Optimizations: estimated row heights (estimatedRowHeight) to reduce computation, avoid too many transparent views blending, decode images async with caching (SDWebImage), flatten deep hierarchies, avoid full reloadData each time (use beginUpdates/diff). Offscreen rendering (corners/shadows) is a top cause of scroll jank — avoid it as described above.",
+    "key": "ios-033"
+  },
+  {
+    "category": "ios",
+    "title": "AutoreleasePool",
+    "summary": "Deferred release; guards against peaks inside loops.",
+    "content": "What is an AutoreleasePool? When do you need to add one manually?",
+    "answer": "An AutoreleasePool defers object release: objects marked autorelease are released when the nearest pool drains. The main thread's RunLoop wraps each pass in a pool automatically, so you usually don't care. Manual pools are needed for: big loops (frequent temporary objects inside for — releasing late spikes memory; use for { autoreleasepool { ... } }), threads you create yourself (e.g. an NSThread has no default pool — wrap yourself), and bulk image/string processing. In Swift use autoreleasepool { ... } (the counterpart of ObjC's @autoreleasepool). Correct use significantly lowers memory peaks.",
+    "key": "ios-034"
+  },
+  {
+    "category": "ios",
+    "title": "Swift Error Handling (Error/throw)",
+    "summary": "do/try/catch; throws propagates errors.",
+    "content": "How does Swift's error handling work? What's the difference between throws and rethrows?",
+    "answer": "Throw with the Error protocol + throw, and catch at the call site with do { try } catch { } (catch matches by type and can stringify). Compared to ObjC's NSError pointer, Swift's error handling is explicit. A function marked throws may fail and callers must try it. rethrows: the function itself doesn't throw, but throws upstream if its closure parameter throws (e.g. map/filter), so calls with non-throwing closures stay simple. Result<T, E> packages success/failure, fitting async callback style. Don't abuse try? to swallow errors (unless truly ignorable), and distinguish recoverable from fatal errors.",
+    "key": "ios-035"
+  },
+  {
+    "category": "ios",
+    "title": "KVO and Property Observation",
+    "summary": "Key-value observing; largely superseded by SwiftUI.",
+    "content": "What is KVO? How is it used in Swift, and why is it rare now?",
+    "answer": "KVO (key-value observing) watches object property changes (built on the ObjC runtime, requiring @objc dynamic) with observeValue callbacks. Swift uses NSKeyValueObservation (auto-invalidates/unregisters, safer). But SwiftUI's @State/@Published and Combine now offer more type-safe, more Swift-native observation, and UIKit code mostly uses closures/property observers (didSet). KVO is error-prone (path strings, threading, unregistration) and is only still needed when interacting with system classes that require it (AVPlayer, scrollView.contentOffset). Mind the main-thread observation convention.",
+    "key": "ios-036"
+  },
+  {
+    "category": "ios",
+    "title": "Property Observers willSet/didSet",
+    "summary": "Insert logic before/after property assignment.",
+    "content": "When are willSet and didSet called, and where do you use them?",
+    "answer": "willSet (before assignment, has newValue) and didSet (after assignment, has oldValue) are observers on stored properties, invoked automatically when the property is assigned (assignment inside an initializer doesn't trigger them). Uses: updating UI, triggering validation, syncing other state, cache invalidation. Caveats: mutating self inside didSet re-triggers it (beware recursion); understand wrapper semantics when combined with property wrappers (@State/@Published); computed properties use get/set rather than observers. A simple replacement for KVO.",
+    "key": "ios-037"
+  },
+  {
+    "category": "ios",
+    "title": "Access Control (open/public/internal/private)",
+    "summary": "Visibility inside/outside the module; internal by default.",
+    "content": "What access levels does Swift have? What's the difference between open and public?",
+    "answer": "private (same declaration scope within the type), fileprivate (same file), internal (same module, the default), public (accessible across modules but not subclassable/overridable), open (subclassable/overridable across modules, for classes and members only). Rules: keep visibility as narrow as possible (information hiding, clear APIs); frameworks expose public/open; internal stays the module default. open is looser than public and only applies to classes and their members. Getting levels right matters in SDKs/componentization to avoid leaking internals. Swift 6 strengthens concurrency isolation and access boundaries.",
+    "key": "ios-038"
+  },
+  {
+    "category": "ios",
+    "title": "Singleton: Implementation and Pitfalls",
+    "summary": "One global instance; mind thread safety and testing.",
+    "content": "How do you write a singleton in Swift? What are its drawbacks?",
+    "answer": "Swift singleton: static let shared = Instance() (a global let is thread-safe, lazy, recommended), plus a private init to prevent external creation. Drawbacks: global mutable state is hard to reason about, implicit dependencies, hostile to unit testing (hard to substitute), prone to reference cycles (the singleton holding self), long lifetime consuming memory. Mitigations: dependency injection instead of hard-coded singletons, shrinking state to local or actor-isolated, protocol-injected fakes for tests. Singletons fit genuinely global, stateless or controlled state (a network manager, a user session).",
+    "key": "ios-039"
+  },
+  {
+    "category": "ios",
+    "title": "The Responder Chain",
+    "summary": "Events bubble up from the first responder.",
+    "content": "How are touches/events delivered on iOS? What is the responder chain?",
+    "answer": "When a touch occurs, the system hit-tests from the window (pointInside + traversing subviews) to find the topmost hit view (the first responder); the event then travels up the responder chain: current view → parent view → ... → window → UIApplication → AppDelegate. Any responder on the chain can override touchesBegan etc. to handle it or pass it up. Unhandled events (shake, motion, remote control, edit menu) are handled higher up; gesture recognizers take priority over touches. Understanding the chain helps with custom event routing and debugging 'tap-through'.",
+    "key": "ios-040"
+  },
+  {
+    "category": "ios",
+    "title": "frame, bounds, and center",
+    "summary": "frame is relative to the parent; bounds to itself.",
+    "content": "What's the difference between a UIView's frame and bounds?",
+    "answer": "frame: the view's rectangle in its parent's coordinate system (position + size); changing frame affects layout within the parent. bounds: the view's own coordinate system (origin usually (0,0), size = the view's own size); used for internal content offset (scrollView scrolling changes bounds.origin). center: the frame's center point (relative to the parent). Changing bounds.origin moves children visually while frame stays the same — that's how UIScrollView scrolls. transform affects frame computation. Prefer Auto Layout constraints over direct frame changes for layout.",
+    "key": "ios-041"
+  },
+  {
+    "category": "ios",
+    "title": "Safe Area",
+    "summary": "Avoid the notch, status bar, and home indicator.",
+    "content": "What is the Safe Area, and why should layout be based on it?",
+    "answer": "The Safe Area is the system-defined region 'not covered by the notch, status bar, rounded corners, or the bottom home indicator'. Use safeAreaInsets / safeAreaLayoutGuide to constrain content inside it, avoiding notched-screen occlusion. In Auto Layout, lay out relative to safeAreaLayoutGuide rather than the superview. SwiftUI offers .safeAreaInset and respects the safe area by default (watch fullScreenCover); ignoresSafeArea extends into it (immersive images; edgesIgnoringSafeArea is deprecated). Handling it correctly guarantees readability and tap targets across devices.",
+    "key": "ios-042"
+  },
+  {
+    "category": "ios",
+    "title": "Instruments Profiling",
+    "summary": "Time Profiler/Allocations/Leaks locate bottlenecks.",
+    "content": "How do you use Instruments to diagnose jank and memory problems?",
+    "answer": "Instruments suite: Time Profiler for CPU usage and call stacks (find slow main-thread functions and sources of jank); Allocations for memory allocations and growth, locating non-freed memory (compare Generations); Leaks for reference cycles/memory leaks; Core Animation for frame rate and offscreen rendering; Network for requests. Workflow: run on device/simulator from Xcode → Profile → pick a template → reproduce → analyze. Key things to look for: long main-thread tasks, repeated allocations, reference cycles, large image decoding. Pair with the WWDC 'measure' habit to set performance budgets.",
+    "key": "ios-043"
+  },
+  {
+    "category": "ios",
+    "title": "Data Races and Locks",
+    "summary": "Serial queues/locks/actors protect shared state.",
+    "content": "How do you keep multiple threads accessing the same mutable data safe?",
+    "answer": "Data races produce undefined results. Protections: serial queues (barrier writes, concurrent reads) for isolation, NSLock/os_unfair_lock for mutual exclusion, DispatchSemaphore, or a serial actor (recommended in Swift concurrency). Principles: minimize shared mutable state, prefer value types to avoid sharing, and when necessary funnel access through a single serial point. Swift 6's strict concurrency checking flags unisolated accesses at compile time. Avoid heavy work on the main thread (UI jank) and UI work on background threads (crashes). Prefer actors/serial queues over raw locks.",
+    "key": "ios-044"
+  },
+  {
+    "category": "ios",
+    "title": "App Launch Optimization",
+    "summary": "Fewer dynamic libraries/initializations; measure with dyld metrics.",
+    "content": "How do you optimize an iOS app's launch time?",
+    "answer": "Launch splits into pre-main (dyld loading dynamic libraries, rebase/bind, ObjC class registration, +load, static initializers) and post-main (didFinishLaunching to first frame). Optimizations: fewer dynamic libraries (merge, go static, delete unused), fewer +load methods (switch to initialize/lazy), slimmer ObjC classes, defer third-party initialization, keep the first screen light, precompiled storyboards, async prefetching. Measure with Instruments App Launch and the Xcode Organizer/MetricKit launch metrics (DYLD_PRINT_STATISTICS was removed on iOS 15+). Target a cold-start first frame under 400ms.",
+    "key": "ios-045"
+  },
+  {
+    "category": "ios",
+    "title": "Certificates, Signing, and Provisioning",
+    "summary": "Dev/distribution certificates plus profiles; devices need provisioning.",
+    "content": "Why is signing required for on-device debugging and App Store release? What are certificates and provisioning profiles?",
+    "answer": "Apple requires all apps to be code-signed (private key + certificate) to prove origin and prevent tampering — mandatory for device installs and release. Certificates: development (local debugging) or distribution (App Store/enterprise). A provisioning profile ties the certificate, App ID, and device UDIDs together, declaring which devices may install and which capabilities (push, etc.) are enabled. Automatic signing (Xcode-managed) is convenient but needs team consistency; manual signing gives more control. Common pitfalls: expired certificates, unregistered devices, Bundle ID mismatches, missing Capabilities. TestFlight internal testing requires adding accounts.",
+    "key": "ios-046"
+  },
+  {
+    "category": "ios",
+    "title": "App Thinning and Bitcode",
+    "summary": "Tailor resources and architectures per device.",
+    "content": "What does App Thinning do? Why does it reduce download size?",
+    "answer": "App Thinning delivers a slimmed package per device: Slicing ships only the resources matching the architecture/resolution (2x/3x images send only what's needed) and trims per device (arm64 etc.); On-Demand Resources hosts large assets for download on demand; Bitcode (deprecated — unsupported since Xcode 14) allowed Apple to recompile/optimize. The result: smaller downloads and faster installs. Asset Catalogs slice automatically. Before release, check per-device sizes in App Store Connect's variant report. Be careful not to mis-tag universal resources with a specific resolution.",
+    "key": "ios-047"
+  },
+  {
+    "category": "ios",
+    "title": "Push Notifications (APNs)",
+    "summary": "Device token + server-side sending; authenticate with certificate/key.",
+    "content": "What's the end-to-end flow of iOS remote push? What does development require?",
+    "answer": "Flow: the app requests authorization → the system fetches a deviceToken from APNs → the app reports it to the server → the server sends a payload (token, alert, badge, data) to APNs using a certificate/Auth Key → APNs pushes to the device → the system displays/wakes. Requires: the Push capability, registering with UNUserNotificationCenter, handling the token and taps (UNNotificationResponse). Development needs an APNs certificate or APNs Auth Key (p8, more flexible). Silent pushes (content-available) enable background refresh but are throttled by the system. Mind permissions and sandbox/production environments for testing.",
+    "key": "ios-048"
+  },
+  {
+    "category": "ios",
+    "title": "GCD Barrier and Reader-Writer Locks",
+    "summary": "A barrier on a concurrent queue gives exclusive writes.",
+    "content": "How do you build a thread-safe multi-read/single-write container with GCD?",
+    "answer": "The classic pattern: use a concurrent DispatchQueue — reads dispatch async (concurrent), writes dispatch async(flags: .barrier). A barrier task waits for existing tasks to finish and blocks new ones while running, achieving 'concurrent reads, exclusive writes'. Fits caches and mutable dictionaries. Alternatives: a serial queue (reads and writes both serial — simple but reads don't parallelize), NSRecursiveLock, or a Swift actor (more modern, compiler-checked). Note barriers only work on your own custom concurrent queue (barriers on the global queues don't guarantee exclusivity because those are shared with the system).",
+    "key": "ios-049"
+  },
+  {
+    "category": "ios",
+    "title": "Swift Enums and Associated Values",
+    "summary": "Enums can carry data and support pattern matching.",
+    "content": "What makes Swift enums stronger than C enums? How are associated values used?",
+    "answer": "Swift enums are first-class types: they can carry associated values (e.g. enum Result { case success(Data); case failure(Error) }), raw values (Int/String), methods, computed properties, conformances, and recursion (indirect). Combined with exhaustive switch (the compiler checks for missing cases) and pattern matching (where, tuples, value binding) they're very expressive. Uses: state machines, results, routing, configuration. Where C enums are just integer constants, Swift enums are safer and more expressive — the core tool for 'expressing possible states with types' (replacing piles of boolean flags).",
+    "key": "ios-050"
+  },
+  {
+    "category": "ios",
+    "title": "Protocol Default Implementations and Programming to an Interface",
+    "summary": "Default implementations for reuse; dependency injection for testing.",
+    "content": "How do you use protocols for dependency injection to enable unit testing?",
+    "answer": "Define services (networking/storage) as protocols; real implementations conform; consumers (VMs/use cases) depend only on the protocol and receive the implementation from outside at init (constructor injection). Tests pass in fakes (Stub/Mock) and assert behavior without touching the network/database. Protocol extensions supply default methods to cut repetition. This decouples and makes testing easy. Swift's protocol + associated types + where keep abstractions flexible. Note: over-abstracting adds complexity — don't force protocols onto simple internal dependencies. Protocols are how 'programming to an interface' lands in Swift.",
+    "key": "ios-051"
+  },
+  {
+    "category": "ios",
+    "title": "UIKit and SwiftUI Interoperability",
+    "summary": "Representable bridges in both directions.",
+    "content": "How do you use UIKit controls inside SwiftUI? And the other way around?",
+    "answer": "SwiftUI wraps VCs with UIViewControllerRepresentable and views with UIViewRepresentable (implement make/update plus a Coordinator to carry delegates), bringing UIKit capabilities (WKWebView, MKMapView, UIDocumentPicker) into SwiftUI. UIKit embeds SwiftUI views with UIHostingController. Mind lifecycles: Representable's update is called frequently, so synchronize state carefully and de-duplicate; the Coordinator holds delegates and bridges back to SwiftUI (via Binding/callbacks). Performance-wise Representable carries some bridging overhead.",
+    "key": "ios-052"
+  },
+  {
+    "category": "ios",
+    "title": "Reactive Programming and State Management Choices",
+    "summary": "Combine/ObservableObject or @Observable.",
+    "content": "What are the mainstream state-management options on iOS, and how do you choose?",
+    "answer": "UIKit era: MVVM+Combine/RxSwift, lightweight MVC. SwiftUI era: @State (local), @StateObject/@ObservedObject+ObservableObject (VM, up to iOS 16), @Observable (iOS 17, simpler), @EnvironmentObject (cross-layer sharing), TCA (The Composable Architecture — functional, testable, fits complexity). Choose by project size and team: a small app is fine with @State+@Observable; complex business/time-travel needs favor TCA; team consistency matters most. The keys are one-way data flow and testability — avoid scattering state everywhere.",
+    "key": "ios-053"
+  },
+  {
+    "category": "ios",
+    "title": "iOS Sandbox and File Management",
+    "summary": "Each app gets its own container: Documents/Library/Caches.",
+    "content": "What's the iOS sandbox directory structure? Where should files be stored?",
+    "answer": "Every app has its own sandbox: Documents (user data, iCloud-backable, visible in iTunes/Finder — important files), Library/Caches (rebuildable, not backed up, purgeable by the system — caches), Library/Preferences (where UserDefaults lands), tmp (temporary, cleared anytime). Get paths with FileManager + search paths (.documentDirectory etc.) or FileManager.default.urls. Never persist absolute paths (the container UUID changes). Large files go to Caches with cleanup in mind; user documents go to Documents, not caches. iCloud sync uses the ubiquity container.",
+    "key": "ios-054"
+  },
+  {
+    "category": "ios",
+    "title": "Async Image Loading and Caching",
+    "summary": "SDWebImage/Kingfisher decode and cache.",
+    "content": "What matters when loading network images in iOS lists?",
+    "answer": "Downloading and decoding on the main thread causes jank/blocking. Use a library (SDWebImage/Kingfisher): async download, memory+disk cache, background decoding, automatic cancellation of stale requests on cell reuse, placeholders, fade-in, corner handling. Key points: on cell reuse the old image may be overwritten by a new URL (libraries handle it, but cancel explicitly in custom code); decoding large images is expensive (downsample to display size with ImageIO/CGImageSourceCreateThumbnailAtIndex); set cache limits and eviction; WebP support. Avoid decoding the full image into memory just to scale it.",
+    "key": "ios-055"
+  },
+  {
+    "category": "ios",
+    "title": "Shallow vs Deep Copy (NSCopying)",
+    "summary": "Value types copy automatically; reference types need copy implementations.",
+    "content": "How do value and reference types behave when copied in Swift? How do you make a class copyable?",
+    "answer": "Value types (struct/enum/Array etc.) copy deeply on assignment (copy-on-write, COW — logically copied, physically copied only on mutation, saving overhead) and don't affect each other. class assignment shares a reference: one change is seen everywhere. To give a class independent copies, implement NSCopying (copy(with:)) for deep copies or provide a clone method. Foundation types like NSString/NSData conform to NSCopying/NSMutableCopying. Note: class assignment is not a copy by default — assuming 'copy' while mutating a shared instance is a common bug. Using structs for models avoids it naturally.",
+    "key": "ios-056"
+  },
+  {
+    "category": "ios",
+    "title": "Resource Management Across Foreground/Background",
+    "summary": "Pause work in the background; request time if needed.",
+    "content": "What should an app do when entering the background? How do you finish pending tasks?",
+    "answer": "When backgrounded, the system suspends the app quickly. You should: save user state, pause animations/timers, release unneeded memory/resources, stop network polling. To finish short background tasks (saving, uploading), request roughly 30s of grace with beginBackgroundTask(withName:expirationHandler:) and call endBackgroundTask on completion or expiry — otherwise the app is killed. Long background work needs the corresponding background modes (audio, location, VoIP, downloads). Note: no heavy UI in the background; the expiration handler must call end or you crash.",
+    "key": "ios-057"
+  },
+  {
+    "category": "ios",
+    "title": "Swift's some and any (Opaque/Existential Types)",
+    "summary": "some fixes a concrete type; any erases it at runtime.",
+    "content": "What are some View and any Protocol? Why does View use some?",
+    "answer": "some T is an opaque return type: the caller knows it's one specific type without knowing which (the compiler preserves the concrete type — good performance, supports associated types). SwiftUI's body returning some View works this way (concrete views while hiding the implementation, avoiding an enormous type name). any Protocol is an existential type (boxed, runtime polymorphism) that loses concrete type info and carries slight overhead; since Swift 5.7, using a protocol as a type requires any. Difference: some is compile-time-known and zero-cost; any is dynamic at runtime, flexible but not free. Use <T: P> for generic constraints and any P for values.",
+    "key": "ios-058"
+  },
+  {
+    "category": "ios",
+    "title": "UITableViewDiffableDataSource",
+    "summary": "Declarative data source with automatic diff animations.",
+    "content": "What advantages does a Diffable Data Source have over the traditional dataSource?",
+    "answer": "UITableViewDiffableDataSource (and the UICollectionView version) describes 'the current complete data' with a snapshot (NSDiffableDataSourceSnapshot); you just apply(snapshot) and the framework diffs internally, animating insert/delete/move — avoiding manual indexPath math crashes (the classic 'invalid number of rows'). Identify with SectionIdentifierType/ItemIdentifierType (must be Hashable); stable ids keep animations correct. Pair with CellRegistration for cell setup. Great for frequently changing lists, search filtering, and segmentation — steadier, simpler code.",
+    "key": "ios-059"
+  },
+  {
+    "category": "ios",
+    "title": "Property Wrappers",
+    "summary": "Encapsulate get/set logic; @State/@Published are built on them.",
+    "content": "What is a property wrapper? How are @State/@AppStorage implemented?",
+    "answer": "A property wrapper (@propertyWrapper) encapsulates a property's read/write logic in a struct; the @-annotated property actually lives in the wrapper's wrappedValue. SwiftUI's @State/@Binding/@Environment/@AppStorage are all wrappers: @State manages a value and triggers re-renders, @AppStorage reads/writes UserDefaults directly, @FetchRequest reads Core Data. Custom wrappers can implement validation, lazy loading, thread checks, etc. Mind the wrapper's projectedValue (the Binding in $state). They're the foundation of SwiftUI's state system and widely used for cross-cutting logic.",
+    "key": "ios-060"
+  },
+  {
+    "category": "ios",
+    "title": "iOS Memory Warnings and Low-Memory Handling",
+    "summary": "On warning, clear caches to avoid termination.",
+    "content": "How should you respond to a system memory warning?",
+    "answer": "When memory runs low, the system posts UIApplication.didReceiveMemoryWarningNotification and calls the VC's didReceiveMemoryWarning. You should: release rebuildable resources (large images, caches, offscreen views), purge NSCache, keep only necessary data. Ignoring it leads the system to kill the process (OOM) and users lose state. By design: use NSCache (auto-evicts on warnings) instead of raw dictionaries for large objects; manage images with async libraries; cap singleton caches. Verify peaks and releases with Instruments Allocations.",
+    "key": "ios-061"
+  },
+  {
+    "category": "ios",
+    "title": "Swift Concurrency and MainActor",
+    "summary": "@MainActor keeps UI code on the main thread.",
+    "content": "In Swift concurrency, how do you guarantee UI updates happen on the main thread?",
+    "answer": "Annotate types/methods/properties with @MainActor and the compiler guarantees main-thread execution (UIKit/SwiftUI UI work must be on the main thread). The global MainActor is an actor running on the main queue; UIViewController, UIView, and SwiftUI's MainActor-bound types are already annotated. To update UI inside an async function: await MainActor.run { ... } or mark the method @MainActor. Structured concurrency makes thread hops explicit and safe, avoiding the GCD pattern of manual dispatches to the main queue that are easy to miss. Note cross-actor access must await.",
+    "key": "ios-062"
+  },
+  {
+    "category": "ios",
+    "title": "WKWebView and JS Interop",
+    "summary": "messageHandlers for two-way communication; inject carefully.",
+    "content": "How do you implement communication between native code and H5 in WKWebView?",
+    "answer": "Native→H5: evaluateJavaScript(_:completionHandler:). H5→Native: the page calls webkit.messageHandlers.<name>.postMessage(...), received by a WKScriptMessageHandler (remove handlers to avoid leaks, use weak references); inject scripts with WKUserScript. Configure via WKWebViewConfiguration (preferences, process pool, content controllers). Caveats: timing of script injection and evaluate (after DOM load), XSS (never concatenate user input into JS), memory (WebViews are heavy — remove promptly), Cookie/UA synchronization. Faster, lighter, and process-isolated compared to UIWebView.",
+    "key": "ios-063"
+  },
+  {
+    "category": "ios",
+    "title": "The Evolution of MVC in UIKit",
+    "summary": "VCs bloat easily, spawning MVVM/MVP/VIPER.",
+    "content": "What's wrong with traditional iOS MVC? Why did MVVM emerge?",
+    "answer": "In UIKit's MVC, the ViewController handles both controlling and heavy view coordination, easily becoming a 'Massive VC' (bloated, hard to test, unclear responsibilities). To decouple: MVVM (VM carries state and logic, View only binds), MVP (Presenter isolation), VIPER (finer: View/Interactor/Presenter/Entity/Router, for big teams/projects). The core ideas are slimming the VC, moving testable logic out, and one-way data flow. SwiftUI weakens the VC concept, making MVVM more natural (View+ViewModel). Choose by scale and maintainability.",
+    "key": "ios-064"
+  },
+  {
+    "category": "ios",
+    "title": "Swift's defer and guard",
+    "summary": "defer cleans up before exit; guard returns early.",
+    "content": "What readability/safety problems do defer and guard each solve?",
+    "answer": "A defer block runs just before the function returns (normal or exceptional), in reverse order — perfect for paired resource cleanup (open/close, lock/unlock, context push/pop), guaranteeing nothing is missed. guard returns early: when a condition fails it exits immediately, avoiding nested ifs, flattening the happy path, and forcing an else branch. Both promote early returns and resource safety. Multiple defers run LIFO; guard's let bindings remain usable in the following scope (unlike if let, which is confined to its block). They're central to Swift's 'early exit' control-flow style.",
+    "key": "ios-065"
+  }
+]

@@ -5,10 +5,15 @@ import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
 
-@Database(entities = [QuestionEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [QuestionEntity::class, ChatMessageEntity::class],
+    version = 4,
+    exportSchema = false,
+)
 @ConstructedBy(AppDatabaseConstructor::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun questionDao(): QuestionDao
+    abstract fun chatMessageDao(): ChatMessageDao
 }
 
 /**

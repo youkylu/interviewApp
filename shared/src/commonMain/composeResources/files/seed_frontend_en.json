@@ -1,0 +1,474 @@
+[
+  {
+    "category": "frontend",
+    "title": "What is a closure?",
+    "summary": "A function captures variables from its lexical scope and can still access them after the outer function has returned.",
+    "content": "Explain the concept of closures in JavaScript, their typical real-world use cases, and the memory issues they can cause.",
+    "answer": "A closure is the combination of a function and its lexical environment: the inner function can access variables from the outer function's scope. Common uses: protecting private variables with IIFEs, implementing the module pattern, function currying, and debounce/throttle. Note that closures extend the lifetime of the outer variables; holding large objects for too long can cause memory leaks, so release references promptly when a component unmounts or is no longer needed.",
+    "key": "frontend-001"
+  },
+  {
+    "category": "frontend",
+    "title": "Event loop and macrotasks/microtasks",
+    "summary": "Synchronous code runs first, microtasks take priority over macrotasks, and Promise belongs to the microtask queue.",
+    "content": "Describe the browser's event loop mechanism. What is the execution order of setTimeout, Promise.then, and queueMicrotask?",
+    "answer": "JS is single-threaded: it first drains the synchronous call stack, then empties the entire microtask queue (Promise.then, queueMicrotask, MutationObserver), and finally takes one macrotask (setTimeout, setInterval, I/O), executing and repeating. After every macrotask, all pending microtasks are flushed first. That is why within the same loop iteration a Promise callback always runs earlier than a setTimeout callback.",
+    "key": "frontend-002"
+  },
+  {
+    "category": "frontend",
+    "title": "Differences between var, let, and const",
+    "summary": "let/const are block-scoped with a temporal dead zone; const bindings cannot be reassigned.",
+    "content": "Compare var, let, and const in terms of scope, hoisting, and redeclaration.",
+    "answer": "var is function-scoped, gets hoisted (initialized to undefined), and can be redeclared; let/const are block-scoped, live in a temporal dead zone (accessing before declaration throws), and cannot be redeclared. A const binding cannot be reassigned after declaration (though the object's internal properties are still mutable). The recommendation: default to const, use let when reassignment is needed, and avoid var.",
+    "key": "frontend-003"
+  },
+  {
+    "category": "frontend",
+    "title": "Rules of this binding",
+    "summary": "Four binding rules in increasing priority — default, implicit, explicit, new; arrow functions have no this of their own.",
+    "content": "What determines the value of this in JavaScript? What is special about the this of arrow functions?",
+    "answer": "Priority of this binding: new binding > explicit binding (call/apply/bind) > implicit binding (method call on an object) > default binding (undefined in strict mode, window otherwise). Arrow functions have no this of their own: they inherit the this of the enclosing scope at definition time, and call/apply cannot change it. Arrow functions are commonly used in callbacks to avoid losing this.",
+    "key": "frontend-004"
+  },
+  {
+    "category": "frontend",
+    "title": "Prototypes and the prototype chain",
+    "summary": "Objects are linked to their prototype via __proto__, and property lookup walks up the chain.",
+    "content": "Explain JavaScript's prototype chain inheritance mechanism. How does instanceof work under the hood?",
+    "answer": "Every function has a prototype property, and instances point to the constructor's prototype via __proto__. When accessing a property, the engine searches the object itself first; if not found, it walks up __proto__ until null, forming the prototype chain. instanceof checks whether the right operand's prototype appears anywhere on the left operand's prototype chain. ES6 classes are, at their core, still syntactic sugar over prototype inheritance.",
+    "key": "frontend-005"
+  },
+  {
+    "category": "frontend",
+    "title": "CSS box model and box-sizing",
+    "summary": "In the standard box model, width/height exclude padding/border; border-box includes them.",
+    "content": "What is the difference between the standard box model and the IE box model? How does box-sizing affect layout calculations?",
+    "answer": "Standard box model (content-box): the element's width/height cover only the content, so total width = width + padding + border. IE box model (border-box): width/height include content + padding + border, making sizing easier to control. Modern projects usually set * { box-sizing: border-box } in their reset, so width equals the visible width directly and the layout is more intuitive.",
+    "key": "frontend-006"
+  },
+  {
+    "category": "frontend",
+    "title": "Core concepts of Flexbox layout",
+    "summary": "Containers have a main axis and cross axis; justify/align control alignment; flex-grow/shrink/basis distribute space.",
+    "content": "Briefly describe the commonly used container and item properties in Flexbox. How do you center an element both horizontally and vertically?",
+    "answer": "Container properties: flex-direction defines the main axis, justify-content aligns along the main axis, align-items aligns along the cross axis, and flex-wrap controls wrapping. Item properties: flex-grow/shrink/basis control how items expand, shrink, and their base size; flex is shorthand for the three, and align-self overrides cross-axis alignment. Horizontal and vertical centering: set display: flex; justify-content: center; align-items: center on the container.",
+    "key": "frontend-007"
+  },
+  {
+    "category": "frontend",
+    "title": "Grid layout vs Flexbox",
+    "summary": "Grid is for two-dimensional layout; Flex is for one-dimensional layout.",
+    "content": "When should you use CSS Grid and when Flex? Can they be mixed?",
+    "answer": "Flex is one-dimensional (a row or a column), suitable for arranging elements inside a component; Grid is two-dimensional (rows and columns together), suitable for overall page skeletons and complex table-like structures. They can be nested and mixed: use Grid on the outside to partition regions, then Flex inside each region to lay out children. Grid's fr unit allocates space proportionally from the remainder, and gap uniformly controls spacing.",
+    "key": "frontend-008"
+  },
+  {
+    "category": "frontend",
+    "title": "What is BFC and how to trigger it",
+    "summary": "A block formatting context isolates internal layout and solves margin collapse and float issues.",
+    "content": "What is a BFC? Which common layout problems does it solve?",
+    "answer": "A BFC (Block Formatting Context) is an isolated rendering region whose internal layout does not affect the outside. It can solve: vertical margin collapse between adjacent blocks, height collapse caused by floats (the parent cannot wrap its float children), and text wrapping around floats. Ways to trigger it: overflow other than visible, display: flow-root/flex/grid, float other than none, and position: absolute/fixed.",
+    "key": "frontend-009"
+  },
+  {
+    "category": "frontend",
+    "title": "CSS selector specificity",
+    "summary": "!important > inline style > id > class/attribute/pseudo-class > element > wildcard.",
+    "content": "When multiple rules target the same element, how does the browser decide which style wins?",
+    "answer": "Specificity is weighted as (a, b, c): the number of ids (a) > classes/attributes/pseudo-classes (b) > elements/pseudo-elements (c); compare a first, then b, then c. Inline styles beat any selector, and !important is the highest (but should be avoided whenever possible). With equal specificity, the later rule overrides the earlier one. Best practice: use fewer id selectors and avoid deep nesting to keep specificity calculations simple.",
+    "key": "frontend-010"
+  },
+  {
+    "category": "frontend",
+    "title": "Reflow and repaint",
+    "summary": "Changing geometry triggers reflow; changing color only repaints. Reflow always implies repaint.",
+    "content": "What are reflow and repaint? How do you reduce them to improve performance?",
+    "answer": "Reflow happens when geometric properties change and layout must be recalculated (expensive); repaint happens when only the appearance changes and pixels must be redrawn. Changing width/top triggers reflow, while changing color/visibility only triggers repaint; reflow always comes with repaint. Optimizations: use transform/opacity which run on the compositor layer (GPU), batch DOM reads and writes (use documentFragment), avoid changing styles one property at a time, and use will-change as a hint.",
+    "key": "frontend-011"
+  },
+  {
+    "category": "frontend",
+    "title": "Debounce vs throttle",
+    "summary": "Debounce fires once at the end; throttle fires at most once per fixed interval.",
+    "content": "What problems do debounce and throttle solve respectively? Which one should a search-as-you-type box use?",
+    "answer": "Debounce: executes only after events stop firing for N milliseconds (runs the last call only), suitable for search suggestions and form validation. Throttle: executes at most once every N milliseconds, suitable for scrolling, resize, dragging, and rapid button clicking. Both are implemented with timers; for search input suggestions use debounce to avoid firing a request on every keystroke, and you can combine it with throttle to cap the maximum request rate.",
+    "key": "frontend-012"
+  },
+  {
+    "category": "frontend",
+    "title": "Promise and async/await",
+    "summary": "async returns a Promise and await pauses until it settles; errors are handled with try/catch.",
+    "content": "What are the three states of a Promise? What advantages does async/await have over .then chains?",
+    "answer": "Promise states: pending, fulfilled, rejected — once changed, they cannot be reversed. An async function always returns a Promise, and await suspends until the Promise settles (without blocking the main thread). Advantages: expresses asynchronous logic in a synchronous style and avoids callback hell; error handling is unified through try/catch, catching both synchronous and asynchronous exceptions. But beware of concurrency: use Promise.all, otherwise operations run serially and become slow.",
+    "key": "frontend-013"
+  },
+  {
+    "category": "frontend",
+    "title": "ES Module vs CommonJS",
+    "summary": "ESM is statically analyzed at compile time and exports live bindings; CJS loads at runtime and exports value copies.",
+    "content": "How do ES Module and CommonJS differ in loading timing and the way they export values?",
+    "answer": "CJS (require/module.exports) loads at runtime, synchronously, and exports value copies (mutating a primitive does not affect the importer). ESM (import/export) is statically analyzed at compile time, asynchronous, and exports bindings (live references — changes are visible externally). ESM supports tree-shaking while CJS does not. Browsers support ESM natively; in Node it is enabled via .mjs files or type: module.",
+    "key": "frontend-014"
+  },
+  {
+    "category": "frontend",
+    "title": "Cross-origin issues and CORS",
+    "summary": "The same-origin policy restricts access; CORS authorizes via response headers, with OPTIONS used for preflight.",
+    "content": "Why do browsers enforce a same-origin policy? How does CORS allow cross-origin requests through?",
+    "answer": "The same-origin policy restricts reads and writes across different origins (protocol/domain/port) to prevent maliciously reading data. CORS is granted by the server adding headers such as Access-Control-Allow-Origin; simple requests are sent directly, while non-simple requests (custom headers, PUT/DELETE, non-default Content-Type) require an OPTIONS preflight first. Cross-origin requests do not carry cookies by default; you need credentials and explicit server permission to include them.",
+    "key": "frontend-015"
+  },
+  {
+    "category": "frontend",
+    "title": "XSS and CSRF and their defenses",
+    "summary": "XSS injects scripts; CSRF sends requests with the victim's identity. Defend with escaping and token validation respectively.",
+    "content": "How do XSS and CSRF differ in their attack principles? How do you defend against each?",
+    "answer": "XSS: an attacker injects malicious scripts that execute on the page; defenses = input escaping, output encoding, CSP, HttpOnly cookies. CSRF: the attacker abuses the user's logged-in identity to forge requests; defenses = SameSite cookies, CSRF tokens, validating Referer/Origin, and secondary confirmation for critical actions. XSS harms by executing scripts while CSRF harms by acting as the user — their protection layers are different.",
+    "key": "frontend-016"
+  },
+  {
+    "category": "frontend",
+    "title": "Comparing browser local storage options",
+    "summary": "Cookie travels with requests, localStorage is persistent, sessionStorage is per-session, IndexedDB is high-capacity.",
+    "content": "What are the appropriate use cases for cookie, localStorage, sessionStorage, and IndexedDB?",
+    "answer": "Cookies hold about 4KB, are automatically attached to every request, and suit auth tokens; localStorage holds about 5MB and persists indefinitely, suited for long-term preferences; sessionStorage lives only for the current tab's session; IndexedDB stores large structured data with index queries, suited for offline caching. localStorage access is synchronous and blocking, so avoid frequent reads/writes inside loops over large data.",
+    "key": "frontend-017"
+  },
+  {
+    "category": "frontend",
+    "title": "Virtual DOM and the diff algorithm",
+    "summary": "Describe UI with JS objects and apply minimal incremental updates to the real DOM.",
+    "content": "What problem does the virtual DOM solve? How does the diff algorithm roughly compare nodes?",
+    "answer": "Directly manipulating the real DOM is expensive and causes frequent reflows. The virtual DOM describes the structure with JS objects; after state changes, a new tree is generated and compared with the old one, computing the minimal set of changes before batch-updating the real DOM. Diff compares nodes at the same level, reuses them via keys, replaces subtrees entirely when types differ, and uses keys on lists to avoid misalignment. React uses Fiber for interruptible scheduling; Vue2 used double-ended comparison, while Vue3 adopts a longest-increasing-subsequence algorithm to optimize node moves.",
+    "key": "frontend-018"
+  },
+  {
+    "category": "frontend",
+    "title": "React controlled vs uncontrolled components",
+    "summary": "Controlled values are driven by state; uncontrolled values are read from the DOM via ref.",
+    "content": "How are controlled and uncontrolled components used respectively? Which should a form choose?",
+    "answer": "Controlled components: value is driven by state and synced via onChange, giving a single source of truth that makes validation and linkage easy. Uncontrolled components: read the DOM's defaultValue via useRef, suitable for one-time value extraction or third-party integration. Use controlled for complex forms or real-time validation; use uncontrolled for simple cases or when you need the raw DOM (e.g., file input). Controlled inputs re-render on every keystroke, so watch performance with very large forms.",
+    "key": "frontend-019"
+  },
+  {
+    "category": "frontend",
+    "title": "useEffect dependencies and cleanup",
+    "summary": "The effect re-runs when dependencies change; the returned function cleans up side effects.",
+    "content": "In React, what is the effect of omitting the dependency array of useEffect, passing an empty array, or listing dependencies? How do you avoid memory leaks?",
+    "answer": "With dependencies omitted: the effect runs after every render. With an empty array []: it runs only once on mount and cleanup happens on unmount. With dependencies listed: it re-runs only when they change. An effect may return a cleanup function (called before re-running and on unmount) to cancel subscriptions, clear timers, and remove listeners, preventing memory leaks. Missing dependencies cause closures to capture stale values (the eslint exhaustive-deps rule flags this).",
+    "key": "frontend-020"
+  },
+  {
+    "category": "frontend",
+    "title": "useMemo and useCallback",
+    "summary": "Cache computed values and function references to avoid needless re-renders.",
+    "content": "What problems do useMemo and useCallback solve? Should they be used everywhere?",
+    "answer": "useMemo caches expensive computation results and reuses them while dependencies stay the same; useCallback caches function references so that a parent re-render does not change the child's props. Both are performance optimizations and should not be abused — memoizing trivial calculations adds overhead instead. Key scenarios: functions passed to memoized child components, deriving large data, and dependencies used as effect arguments. They only pay off when combined with React.memo.",
+    "key": "frontend-021"
+  },
+  {
+    "category": "frontend",
+    "title": "React synthetic events and event delegation",
+    "summary": "Events are attached to the root node, processed uniformly with simulated bubbling.",
+    "content": "What is React's SyntheticEvent? How does it differ from native events?",
+    "answer": "React delegates events to a root container for unified handling; a synthetic event is a cross-browser wrapper around the native event that provides a consistent API (automatic event pooling was a React 16-and-earlier mechanism, removed as of React 17). Since React 17, events attach to the root container instead of document. Caveats: e.stopPropagation stops the synthetic bubbling and also calls the native stopPropagation, preventing the event from spreading beyond the root container (though it cannot stop native listeners between the target and the root that fired earlier); when mixing with native events, native listeners attached in the capture phase may fire before React's handlers. In older versions, async access required e.persist.",
+    "key": "frontend-022"
+  },
+  {
+    "category": "frontend",
+    "title": "Vue3 reactivity (Proxy)",
+    "summary": "Proxy wraps the object and intercepts get/set to trigger dependency tracking and updates.",
+    "content": "Vue3 implements reactivity with Proxy — what improvements does this bring over Vue2's Object.defineProperty?",
+    "answer": "Vue2 used Object.defineProperty to add getters/setters per property, requiring recursive traversal and unable to detect property addition/deletion or array index changes (needing hacks). Vue3 uses Proxy to wrap the whole object, tracks dependencies lazily, can detect additions/deletions, array indices, and length, and skips dependency collection for properties that were never accessed — resulting in better performance. reactive is based on Proxy; ref wraps primitive values.",
+    "key": "frontend-023"
+  },
+  {
+    "category": "frontend",
+    "title": "Vue's ref vs reactive",
+    "summary": "ref wraps primitives (.value access); reactive wraps objects and loses reactivity if destructured directly.",
+    "content": "In Vue3, which data suits ref and which suits reactive? Does destructuring lose reactivity?",
+    "answer": "ref wraps primitives (auto-unwrapped in templates, accessed via .value in scripts); reactive wraps objects/arrays. Destructuring a reactive object directly loses reactivity — use toRefs to convert it to refs first. Recommendation: use ref for primitives, and reactive or ref for objects (ref can also wrap objects and is more flexible). props is a read-only reactive object and must not be mutated directly.",
+    "key": "frontend-024"
+  },
+  {
+    "category": "frontend",
+    "title": "Vue component communication methods",
+    "summary": "props go down, emit goes up; also provide/inject, Pinia, and template refs.",
+    "content": "How do Vue parent-child, cross-level, and sibling components communicate respectively?",
+    "answer": "Parent-child: props go down, emit events go up. Cross-level: provide/inject. Siblings/global: a state library (Pinia) or an event bus (mitt; $on was removed in Vue3). Template refs grab the child component instance directly. Large applications should centralize state in Pinia to avoid prop drilling through every layer. Note that v-model is essentially :modelValue plus @update:modelValue.",
+    "key": "frontend-025"
+  },
+  {
+    "category": "frontend",
+    "title": "SPA routing principles (hash vs history)",
+    "summary": "Hash mode changes only the URL fragment without sending requests; history uses pushState but needs server fallback.",
+    "content": "How is routing implemented in a frontend SPA? What is the difference between the hash and history modes?",
+    "answer": "Hash mode: listens to hashchange, the URL carries #, refreshes never hit the server, good compatibility but less pretty. History mode: changes the path with pushState/replaceState for clean URLs, but refreshing or directly visiting a sub-route requires the server to fall back to index.html, otherwise you get 404. Neither truly navigates pages — they just switch frontend components. Route-level lazy loading works well with code splitting.",
+    "key": "frontend-026"
+  },
+  {
+    "category": "frontend",
+    "title": "Differences between SSR, SSG, and CSR",
+    "summary": "CSR renders on the client, SSR renders on the server per request, SSG pre-generates at build time.",
+    "content": "Which scenarios suit server-side rendering, static generation, and client-side rendering respectively?",
+    "answer": "CSR: the browser fetches JS and renders — slow first paint, weak SEO, but fluid interactions. SSR: the server renders HTML per request (Nuxt/Next) — fast first paint, good SEO, better social sharing, but heavier server load. SSG: static pages are pre-generated at build time (ideal for content sites and docs) and served fastest straight from a CDN. ISR sits between SSG and SSR, regenerating on a time interval.",
+    "key": "frontend-027"
+  },
+  {
+    "category": "frontend",
+    "title": "From URL input to rendering in the browser",
+    "summary": "DNS → TCP → HTTP → parsing → building DOM/CSSOM → render tree → painting.",
+    "content": "Briefly walk through the key steps from typing a URL in the browser address bar to the page being displayed.",
+    "answer": "DNS resolves the domain → TCP connection is established (TLS handshake) → HTTP request is sent → the server responds → HTML is parsed into the DOM and CSS into the CSSOM → they combine into the render tree → Layout → Paint → Composite onto the screen. Along the way JS may block parsing (mitigate with defer/async). Parallel resource downloads are limited by per-host connections; mitigate with domain sharding or HTTP/2 multiplexing.",
+    "key": "frontend-028"
+  },
+  {
+    "category": "frontend",
+    "title": "HTTP caching mechanism",
+    "summary": "Strong caching (Cache-Control/Expires) sends no request; negotiated caching (ETag/Last-Modified) compares and returns 304.",
+    "content": "What are the two categories of browser caching? How does the browser decide when to use the local cache?",
+    "answer": "Strong caching: Cache-Control (max-age)/Expires — while unexpired, the browser reads from local storage without sending a request. Negotiated caching: once expired, the browser asks the server with If-None-Match (ETag)/If-Modified-Since, and if unchanged, gets 304 and reuses the cache. Priority: Cache-Control > Expires, and ETag > Last-Modified. Static assets use fingerprinted filenames with long-lived caching, while HTML uses negotiated caching to guarantee updates.",
+    "key": "frontend-029"
+  },
+  {
+    "category": "frontend",
+    "title": "TCP three-way handshake and four-way teardown",
+    "summary": "Three handshakes establish the connection; teardown takes four steps because full-duplex channels close separately.",
+    "content": "Why does establishing a TCP connection take a three-way handshake while closing takes four steps?",
+    "answer": "Three-way handshake: SYN → SYN+ACK → ACK, confirming both sides can send and receive and preventing stale historical connections from wasting resources. Four-way teardown: TCP is full-duplex, so when one side sends FIN it only means it will stop sending; the other side may still have data to send, so its ACK and its own FIN are sent separately — four steps in total. TIME_WAIT waits 2MSL to ensure the final ACK arrives and old packets dissipate.",
+    "key": "frontend-030"
+  },
+  {
+    "category": "frontend",
+    "title": "GET vs POST",
+    "summary": "GET is idempotent with parameters in the URL; POST puts them in the body and is not idempotent.",
+    "content": "How do GET and POST differ in semantics, parameter placement, caching, and security?",
+    "answer": "Semantics: GET retrieves (idempotent, cacheable), POST submits (not idempotent). Parameters: GET carries them in the URL (length-limited, exposed), POST carries them in the body (can be larger, not shown in the address bar). GET can be bookmarked and retried, while POST repeats the submission on refresh (design for idempotency or use the PRG pattern). Both are plaintext (encrypted only via HTTPS), and POST is by no means an absolute security guarantee.",
+    "key": "frontend-031"
+  },
+  {
+    "category": "frontend",
+    "title": "TypeScript type inference and generics",
+    "summary": "Let inference do the work when possible; generics make functions/classes support multiple types.",
+    "content": "In which situations does TypeScript's type inference fall short? What problem do generics solve?",
+    "answer": "TS can infer variable types from initialization, but inference degrades to wider types or any for function parameters, return values, deeply nested object literals, and anywhere any leaks in. Generics, written <T>, let components adapt to many types while keeping constraints, such as identity<T>, Array<T>, React.FC<Props>. Combined with extends constraints, keyof, conditional types, and utility types (Partial/Pick/Omit/Record), complex type derivation becomes possible.",
+    "key": "frontend-032"
+  },
+  {
+    "category": "frontend",
+    "title": "TypeScript utility types",
+    "summary": "Partial/Required/Readonly/Pick/Omit/Record/ReturnType and more.",
+    "content": "What are the commonly used built-in TypeScript utility types and what does each do?",
+    "answer": "Partial<T> makes all fields optional, Required<T> all required, Readonly<T> read-only, Pick<T,K> selects fields, Omit<T,K> excludes fields, Record<K,V> builds mappings, Exclude/Extract compute set difference/intersection, NonNullable removes null, and ReturnType/Parameters extract a function's return/parameter types. They are built on generics with mapped and conditional types, used for reusing and deriving types.",
+    "key": "frontend-033"
+  },
+  {
+    "category": "frontend",
+    "title": "Frontend performance optimization techniques",
+    "summary": "Fewer requests, compression, lazy loading, caching, fewer reflows, code splitting.",
+    "content": "List frontend performance optimization techniques across three layers: network, rendering, and code.",
+    "answer": "Network: HTTP/2, CDN, resource merging and compression (gzip/brotli), strong caching, domain sharding (an HTTP/1.1-era technique, unnecessary under HTTP/2). Rendering: image lazy loading, virtual lists, fewer reflows, compositor-friendly transform, debounce/throttle. Code: tree-shaking, code splitting (route-level lazy loading), on-demand imports, dead code removal, Web Workers for heavy computation, and SSR/streaming for first paint. Quantify results with Lighthouse/WebPageTest.",
+    "key": "frontend-034"
+  },
+  {
+    "category": "frontend",
+    "title": "Core differences between Webpack and Vite",
+    "summary": "Webpack bundles before serving; Vite serves native ESM during development with no bundling.",
+    "content": "Why does Vite start faster than Webpack? Are production builds still the same for both?",
+    "answer": "Webpack's dev server must bundle all modules into a bundle before serving, which is slow on large projects; Vite's dev server serves the browser's native ESM and compiles single files on demand without bundling, so cold start is extremely fast, with dependencies pre-bundled by esbuild. For production builds both go through Rollup-style bundling (Vite uses Rollup/rolldown, Webpack uses itself), producing similar output. Vite's hot updates are based on ESM and finer-grained.",
+    "key": "frontend-035"
+  },
+  {
+    "category": "frontend",
+    "title": "Code splitting and dynamic import",
+    "summary": "Dynamic import() splits bundles; route-level lazy loading shrinks the initial bundle.",
+    "content": "Why is code splitting needed? How does dynamic import achieve on-demand loading?",
+    "answer": "An oversized single bundle slows down first paint. Code splitting breaks the code into multiple chunks loaded on demand. The dynamic ES import('module') returns a Promise, and bundlers use it to emit separate chunks; combined with React.lazy/Vue async components this enables route-level lazy loading. Name chunks with webpackChunkName or magic comments. The first screen loads only the necessary code; the rest is fetched when entering the corresponding route, significantly reducing initial bundle size.",
+    "key": "frontend-036"
+  },
+  {
+    "category": "frontend",
+    "title": "Service Worker and PWA",
+    "summary": "SW intercepts requests for caching, enabling installable offline-capable frontend apps.",
+    "content": "What role does the Service Worker play in a PWA? What does its lifecycle look like?",
+    "answer": "A Service Worker is a script independent of the page that can intercept network requests and cache resources, making the app available offline and installable to the home screen (PWA). Lifecycle: register → install (cache static assets) → activate (clean up old caches) → fetch intercepts requests using cache-first or network-first strategies. Watch out for the SW scope, the HTTPS requirement, and updates requiring reactivation; debug with the DevTools Application panel.",
+    "key": "frontend-037"
+  },
+  {
+    "category": "frontend",
+    "title": "Arrow functions vs regular functions",
+    "summary": "Arrow functions have no this/prototype/arguments, cannot be called with new, and have no prototype.",
+    "content": "Which capabilities do arrow functions lack compared to regular functions? In which scenarios can arrow functions not be used?",
+    "answer": "Arrow functions: have no this of their own (inheriting the outer scope), no arguments (use rest parameters instead), cannot be constructors (no [[Construct]]), have no prototype, and cannot be generators. Therefore they cannot be used where object methods need this, as constructors, where arguments is needed, in event listeners whose this should point to the element, or in Vue methods (old Options API needs this). Their syntax is more concise, making them ideal for callbacks.",
+    "key": "frontend-038"
+  },
+  {
+    "category": "frontend",
+    "title": "Deep copy vs shallow copy",
+    "summary": "Shallow copies share nested references; deep copies are fully independent.",
+    "content": "How do you deep-copy an object? What are the limitations of JSON serialization?",
+    "answer": "Shallow copies (Object.assign, spread syntax) copy only one level, so nested objects still share references. Deep copy options: structuredClone (native, supports most types), hand-written recursion (handle circular references with a WeakMap), or JSON.parse(JSON.stringify) (loses functions/undefined/Symbol, turns Date into strings, and throws on circular references). Deep-copying large objects has a real performance cost — use an immutable library or clone on demand when necessary.",
+    "key": "frontend-039"
+  },
+  {
+    "category": "frontend",
+    "title": "Event delegation",
+    "summary": "Attach listeners on the parent and handle children uniformly via bubbling.",
+    "content": "What is event delegation? What are its advantages and caveats?",
+    "answer": "Leveraging event bubbling, listeners that would be bound to many child elements are bound once on the parent, and the source is determined via event.target. Advantages: fewer listeners, dynamically added children need no re-binding, and memory usage is lower. Caveats: it only applies to bubbling events (focus/blur do not bubble — use capture or focusin/focusout), and target matching should use closest to find the intended element, with the event handled at the parent level.",
+    "key": "frontend-040"
+  },
+  {
+    "category": "frontend",
+    "title": "class inheritance vs prototype inheritance",
+    "summary": "class is syntactic sugar for prototype inheritance; extends calls super.",
+    "content": "How does the ES6 class relate to traditional prototype inheritance? How is super used?",
+    "answer": "class is syntactic sugar over prototype inheritance — underneath it is still functions and prototype. extends builds the prototype chain, and a subclass constructor must call super() before touching this (because the subclass instance is constructed by the parent). Static methods are inherited via the class itself. class declarations are hoisted but stay in a temporal dead zone (accessing before evaluation throws), and class methods are non-enumerable. Compared to hand-written ES5 prototypes, class is more readable and semantically clear, but the underlying mechanism is unchanged.",
+    "key": "frontend-041"
+  },
+  {
+    "category": "frontend",
+    "title": "Differences between call, apply, and bind",
+    "summary": "call takes spread args, apply takes an array, and bind returns a new function without executing immediately.",
+    "content": "All three can change this — how do their use cases differ?",
+    "answer": "call(thisArg, a, b, ...) passes arguments one by one and executes immediately. apply(thisArg, [args]) passes arguments as an array and executes immediately (often used for Math.max.apply and converting array-likes to arrays). bind(thisArg, ...) returns a new function with this bound but does not execute it, ideal for pre-binding this in callbacks/event handlers. All three only affect this and do not change the original function definition; they have no effect on arrow functions.",
+    "key": "frontend-042"
+  },
+  {
+    "category": "frontend",
+    "title": "What the new operator does",
+    "summary": "Create an empty object, bind the prototype, run the constructor, and return the instance.",
+    "content": "When you call new on a function in JavaScript, what steps happen behind the scenes?",
+    "answer": "new Fn(): 1) create an empty object; 2) point the object's __proto__ to Fn.prototype; 3) execute Fn with that object as this; 4) if the constructor does not return an object, return the newly created object (if it does return an object, use that instead). A hand-rolled new follows exactly these four steps. That is why instances can access prototype methods and why this inside the constructor points to the new instance. class works the same way and additionally forbids calling without new.",
+    "key": "frontend-043"
+  },
+  {
+    "category": "frontend",
+    "title": "CSS centering techniques roundup",
+    "summary": "Flex/Grid centering, absolute positioning + transform, table-cell.",
+    "content": "What are the common ways to center an element horizontally and vertically, and what preconditions does each have?",
+    "answer": "Modern first choices: parent flex with justify/align center; or parent grid with place-items: center. Absolute positioning: top/left 50% + transform translate(-50%,-50%), no need to know the size. If the size is known: negative margins. Inline content: text-align center + line-height. table-cell: vertical-align middle. Flex/grid is recommended — fewer dependencies, clear semantics, and naturally responsive.",
+    "key": "frontend-044"
+  },
+  {
+    "category": "frontend",
+    "title": "CSS variables (custom properties)",
+    "summary": "Referenced via var(); inheritable and changeable at runtime — great for theming.",
+    "content": "What are CSS custom properties useful for? How do they differ from preprocessor variables?",
+    "answer": "CSS variables --name are referenced with var(), cascade and inherit, can be changed at runtime from JS (theme switching), and respond dynamically in media queries. Unlike Sass/Less variables (replaced at compile time with no runtime capability), CSS variables are genuine runtime values. They are commonly used for theme colors, spacing systems, and dark mode (document.documentElement.style.setProperty). Note that var() cannot be used in media query conditions.",
+    "key": "frontend-045"
+  },
+  {
+    "category": "frontend",
+    "title": "CSS animation vs transition",
+    "summary": "transition animates single property changes; animation handles multi-keyframe complex animations.",
+    "content": "Which animations suit transition and which suit animation? How do their performance characteristics differ?",
+    "answer": "transition smoothly animates a property between two states (hover, state toggles) with simple syntax. animation uses @keyframes to define multiple frames, supports looping and per-stage control, and suits complex or auto-playing animations. For performance, prefer transform and opacity (they trigger compositing only, no reflow or repaint), and avoid animating width/top/left. Use will-change for long animations, but do not overuse it lest it consume memory.",
+    "key": "frontend-046"
+  },
+  {
+    "category": "frontend",
+    "title": "Route-level lazy loading and bundle splitting",
+    "summary": "Split chunks per route so the first screen loads only the necessary code.",
+    "content": "Why lazy-load routes? How do you keep the initial bundle from growing too large?",
+    "answer": "Packing all pages into one bundle makes the first screen slow to download and parse. Route-level lazy loading (dynamic import) splits each page into its own chunk, loaded only when entered, so the first screen contains just the framework and the landing page. Combine it with prefetching the next page during idle time, sensible vendor splitting, removing unused dependencies, and on-demand component library imports (babel-plugin-import) to significantly cut the initial bundle and white-screen time.",
+    "key": "frontend-047"
+  },
+  {
+    "category": "frontend",
+    "title": "Browser storage and cookie security",
+    "summary": "Store tokens in HttpOnly cookies to prevent theft via XSS.",
+    "content": "Should login credentials be stored in localStorage or cookies? Why?",
+    "answer": "Storing credentials in localStorage makes them easy prey for XSS scripts. The safer approach is to keep the auth token in an HttpOnly + Secure + SameSite cookie — unreadable by JS, sent only over HTTPS, and not attached cross-site — combined with CSRF protection. But the cookie approach requires server cooperation and attention to subdomain/cross-domain issues. Never put sensitive credentials in localStorage/sessionStorage. Trade-off: for silent renewal, separate a short-lived access token from a long-lived refresh token.",
+    "key": "frontend-048"
+  },
+  {
+    "category": "frontend",
+    "title": "Uses of requestAnimationFrame",
+    "summary": "Runs before the next frame, ideal for animation and visual updates; more power-efficient than setInterval.",
+    "content": "Why prefer requestAnimationFrame over setInterval for animations?",
+    "answer": "rAF fires before the browser's next repaint, synchronized with the refresh rate (usually 60fps), avoiding the dropped frames and jitter caused by setInterval, which keeps running in background tabs and drifts out of sync with painting. It automatically pauses on invisible pages, saving power. Good fits: JS animations, visual updates during scroll/drag, and Canvas redraws. Note that the callback receives a timestamp; split long work across frames and avoid heavy computation within a single frame.",
+    "key": "frontend-049"
+  },
+  {
+    "category": "frontend",
+    "title": "Frontend error monitoring and capture",
+    "summary": "window.onerror, unhandledrejection, try/catch, and framework error boundaries.",
+    "content": "What are the common ways to capture frontend errors? How are runtime exceptions reported?",
+    "answer": "Global: window.onerror / addEventListener('error') captures synchronous and resource errors, and unhandledrejection catches unhandled Promise rejections. Local: try/catch. Framework: React error boundaries with componentDidCatch, Vue's app.config.errorHandler. Resource load failures require the error event in the capture phase (it does not bubble). Report with navigator.sendBeacon to prevent loss, sample to reduce volume, and use sourcemaps for locating issues.",
+    "key": "frontend-050"
+  },
+  {
+    "category": "frontend",
+    "title": "Accessibility (a11y) basics",
+    "summary": "Semantic tags, alt text, keyboard accessibility, ARIA, contrast.",
+    "content": "What aspects of frontend accessibility (a11y) need attention?",
+    "answer": "Use semantic tags (header/nav/main/button instead of div), give images alt text, associate form labels, ensure keyboard operability (visible focus, sensible tab order), meet color contrast requirements, supplement roles/states with ARIA (aria-hidden, role), never convey information by color alone, and respect prefers-reduced-motion. Accessibility expands your user base, aids compliance (WCAG), and is also part of SEO.",
+    "key": "frontend-051"
+  },
+  {
+    "category": "frontend",
+    "title": "Evolution of frontend modularity",
+    "summary": "IIFE → AMD/CMD → CommonJS → ESM.",
+    "content": "What stages has frontend modularization gone through? Why do we need modules?",
+    "answer": "Early code suffered global variable pollution, so IIFEs were used for isolation; then the AMD (requirejs, browser async) and CMD (seajs, lazily-resolved) specifications appeared; Node adopted CommonJS (synchronous); finally ES Module became the language standard (universal across browsers and Node, statically analyzable, supporting tree-shaking). Modularization solves naming conflicts, dependency management, on-demand loading, and maintainability — it is the foundation of modern builds and componentization.",
+    "key": "frontend-052"
+  },
+  {
+    "category": "frontend",
+    "title": "Frontend hydration issues",
+    "summary": "After SSR, the client reuses the DOM and attaches events; mismatches trigger warnings.",
+    "content": "What is hydration? Why do SSR pages get hydration mismatches?",
+    "answer": "Hydration means that after the server renders the HTML, the client JS takes over and attaches events and state to the existing DOM, avoiding a re-render. A mismatch happens when server and client render different results (e.g., using Date/random/window width; suppressHydrationWarning only silences the warning and does not prevent the mismatch itself); React then discards and rebuilds that node, causing flicker and wasted work. Keep first-screen rendering as deterministic as possible.",
+    "key": "frontend-053"
+  },
+  {
+    "category": "frontend",
+    "title": "meta viewport and mobile adaptation",
+    "summary": "viewport controls the layout viewport; rem/vw enable flexible layouts.",
+    "content": "Why does mobile need the meta viewport tag? What are the common adaptation approaches?",
+    "answer": "The default 980px layout viewport shrinks desktop pages onto small screens. meta viewport width=device-width makes the layout viewport equal the device width. Adaptation approaches: rem (root font size scaled with screen width via JS or vw), vw/vh viewport units, media query breakpoints, flexible/lib-flexible (legacy), and postcss-px-to-viewport for automatic conversion. Use devicePixelRatio to serve high-resolution images, and watch out for the 1px border physical-pixel issue.",
+    "key": "frontend-054"
+  },
+  {
+    "category": "frontend",
+    "title": "Frontend state management selection",
+    "summary": "Local state uses useState/Context; cross-component state uses Redux/Pinia/Vuex.",
+    "content": "When should you bring in an external state management library? How do Redux and Mobx differ in approach?",
+    "answer": "Use useState/ref inside components; introduce a state library only for cross-level or global state (user, theme, cart) to avoid prop drilling. Redux: a single store, pure-function reducers, immutable updates, predictable and debuggable (time travel). Mobx: reactive, mutations directly on observables, less code but more implicit. Vue uses Pinia (replacing Vuex, simpler). Choose based on team habits and project scale — for small projects, Context/Zustand is enough.",
+    "key": "frontend-055"
+  },
+  {
+    "category": "frontend",
+    "title": "Frontend security: clickjacking and defenses",
+    "summary": "Transparent iframes trick clicks; X-Frame-Options/CSP frame-ancestors provide protection.",
+    "content": "What is clickjacking? How do you prevent your page from being embedded elsewhere?",
+    "answer": "The attacker overlays the target page with a transparent iframe on their own page, luring users into clicking hidden buttons (e.g., follow, transfer money). Defenses: the server sends X-Frame-Options: DENY/SAMEORIGIN, or CSP's frame-ancestors restricts which origins may embed the page; the frontend can also detect top === self with JS and break out (frame buster — but it can be bypassed, so headers are the real fix). Add confirmation dialogs for critical actions.",
+    "key": "frontend-056"
+  },
+  {
+    "category": "frontend",
+    "title": "DOM manipulation optimization",
+    "summary": "Batch changes, use fragments, cache reads, toggle classes offline.",
+    "content": "Frequent DOM manipulation causes jank — what optimizations are available?",
+    "answer": "Every DOM change can trigger reflow/repaint, and frequent operations cause jank. Optimizations: batch inserts with documentFragment before mounting; separate reads from writes (gather all getBoundingClientRect calls first, then write, avoiding forced synchronous layout); toggle classes instead of editing styles one by one; use virtual scrolling for long lists; replace top/left with transform; debounce resize/scroll; and coalesce frames with requestAnimationFrame when necessary.",
+    "key": "frontend-057"
+  },
+  {
+    "category": "frontend",
+    "title": "Browser process and thread model",
+    "summary": "Multi-process isolation; the renderer process hosts JS/GUI/event threads.",
+    "content": "Why do modern browsers adopt a multi-process architecture? Which threads exist inside the renderer process?",
+    "answer": "Multi-process: tabs, networking, GPU, and plugins run in separate processes, so one page crashing or hanging does not take down the rest, and sandboxing improves security. Inside the renderer: the main thread (JS, parsing, style, layout), the compositor thread, raster threads, and worker threads (independent, non-blocking). JS runs single-threaded on the main thread, so long tasks block rendering — put heavy computation in Web Workers and let animations ride the compositor.",
+    "key": "frontend-058"
+  },
+  {
+    "category": "frontend",
+    "title": "Frontend unit testing and E2E",
+    "summary": "Unit tests cover functions/components; E2E tests user flows.",
+    "content": "What layers does the frontend testing pyramid contain? What are the common tools?",
+    "answer": "The pyramid: bottom layer unit tests (Jest/Vitest for functions and hooks, RTL for component rendering) make up the largest share; the middle layer is integration/component tests (user interactions); the top layer is E2E (Playwright/Cypress simulating real users through complete flows). Tests should be fast, independent, and repeatable. Coverage is not the goal — critical paths (calculations, state, edge cases) must be covered. TDD, writing tests before implementation, suits core logic.",
+    "key": "frontend-059"
+  }
+]

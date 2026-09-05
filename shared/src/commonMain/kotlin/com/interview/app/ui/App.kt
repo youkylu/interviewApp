@@ -1,21 +1,41 @@
 package com.interview.app.ui
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavType
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.interview.app.data.seedIfEmpty
+import com.interview.app.data.chat.ChatSettingsStore
+import com.interview.app.data.seedIfNeeded
 import com.interview.app.di.AppContainer
 import com.interview.app.domain.Category
+import com.interview.app.i18n.LocalStrings
+import com.interview.app.i18n.ProvideStrings
+import com.interview.app.ui.chat.ChatScreen
+import com.interview.app.ui.chat.ChatViewModel
+import com.interview.app.ui.components.AppIcons
 import com.interview.app.ui.detail.QuestionDetailScreen
 import com.interview.app.ui.home.HomeScreen
 import com.interview.app.ui.list.QuestionListScreen
+import com.interview.app.ui.settings.SettingsScreen
 import com.interview.app.ui.theme.InterviewTheme
 import kotlinx.serialization.Serializable
+
+// ---------- 路由 ----------
 
 @Serializable
 object HomeRoute
@@ -26,41 +46,120 @@ data class ListRoute(val categoryId: String)
 @Serializable
 data class DetailRoute(val questionId: Long, val categoryId: String = "")
 
+/** 底部 Tab：AI 对话 */
+@Serializable
+object ChatRoute
+
+/** 底部 Tab：设置 */
+@Serializable
+object SettingsRoute
+
+/**
+ * 底部 Tab 的三个根目的地。列表 / 详情是题库 Tab 的二级页面，不显示底栏。
+ */
+
 @Composable
 fun App() {
     InterviewTheme {
-        val nav = rememberNavController()
+        // 语言选择 + 文案下发；切换语言会触发所有读取 LocalStrings 的 Composable 重组
+        ProvideStrings { _, _, onChangeLanguage ->
+            val nav = rememberNavController()
+            val s = LocalStrings.current
 
-        // 首启动导入内置题库（仅空库时执行）
-        LaunchedEffect(Unit) {
-            AppContainer.init()
-            seedIfEmpty()
-        }
+            // 对话页 / 设置页共享同一个 ChatViewModel（端侧模型加载状态跨页一致）。
+            // init() 幂等：组合阶段早于 LaunchedEffect，必须先确保容器就绪
+            val chatVm = remember {
+                AppContainer.init()
+                ChatViewModel(AppContainer.chatRepository(), ChatSettingsStore())
+            }
 
-        NavHost(navController = nav, startDestination = HomeRoute) {
-            composable<HomeRoute> {
-                HomeScreen(
-                    onCategoryClick = { category -> nav.navigate(ListRoute(category.id)) },
-                )
+            // 启动时导入内置题库（中英文都会导入；已有数据则增量补录新题）
+            LaunchedEffect(Unit) {
+                AppContainer.init()
+                seedIfNeeded()
             }
-            composable<ListRoute> { entry: NavBackStackEntry ->
-                val route = entry.toRoute<ListRoute>()
-                QuestionListScreen(
-                    category = Category.fromId(route.categoryId),
-                    onBack = { nav.popBackStack() },
-                    onQuestionClick = { id -> nav.navigate(DetailRoute(id)) },
-                    onAddClick = { nav.navigate(DetailRoute(-1L, route.categoryId)) },
-                )
-            }
-            composable<DetailRoute> { entry: NavBackStackEntry ->
-                val route = entry.toRoute<DetailRoute>()
-                val category = if (route.questionId < 0) Category.fromId(route.categoryId) else Category.fromId("")
-                QuestionDetailScreen(
-                    questionId = route.questionId,
-                    category = category,
-                    onBack = { nav.popBackStack() },
-                )
+
+            val backStackEntry by nav.currentBackStackEntryAsState()
+            val destination = backStackEntry?.destination
+
+            // 底栏选中态与显隐：用 hasRoute 做类型安全判断（不依赖 route 字符串的生成格式）
+            val isTopLevel =
+                destination?.hasRoute<HomeRoute>() == true ||
+                    destination?.hasRoute<ChatRoute>() == true ||
+                    destination?.hasRoute<SettingsRoute>() == true
+
+            Scaffold(
+                bottomBar = {
+                    if (isTopLevel) {
+                        NavigationBar {
+                            NavigationBarItem(
+                                selected = destination?.hasRoute<HomeRoute>() == true,
+                                onClick = { navigateTab(nav, HomeRoute) },
+                                icon = { Icon(AppIcons.Code, contentDescription = s.tabBank) },
+                                label = { Text(s.tabBank) },
+                            )
+                            NavigationBarItem(
+                                selected = destination?.hasRoute<ChatRoute>() == true,
+                                onClick = { navigateTab(nav, ChatRoute) },
+                                icon = { Icon(AppIcons.Chat, contentDescription = s.tabChat) },
+                                label = { Text(s.tabChat) },
+                            )
+                            NavigationBarItem(
+                                selected = destination?.hasRoute<SettingsRoute>() == true,
+                                onClick = { navigateTab(nav, SettingsRoute) },
+                                icon = { Icon(AppIcons.Settings, contentDescription = s.tabSettings) },
+                                label = { Text(s.tabSettings) },
+                            )
+                        }
+                    }
+                },
+            ) { padding ->
+                NavHost(
+                    navController = nav,
+                    startDestination = HomeRoute,
+                    modifier = Modifier.padding(padding),
+                ) {
+                    composable<HomeRoute> {
+                        HomeScreen(
+                            onCategoryClick = { category -> nav.navigate(ListRoute(category.id)) },
+                            onLanguageChange = onChangeLanguage,
+                        )
+                    }
+                    composable<ListRoute> {
+                        val route = it.toRoute<ListRoute>()
+                        QuestionListScreen(
+                            category = Category.fromId(route.categoryId),
+                            onBack = { nav.popBackStack() },
+                            onQuestionClick = { id -> nav.navigate(DetailRoute(id)) },
+                            onAddClick = { nav.navigate(DetailRoute(-1L, route.categoryId)) },
+                        )
+                    }
+                    composable<DetailRoute> {
+                        val route = it.toRoute<DetailRoute>()
+                        val category = if (route.questionId < 0) Category.fromId(route.categoryId) else Category.fromId("")
+                        QuestionDetailScreen(
+                            questionId = route.questionId,
+                            category = category,
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
+                    composable<ChatRoute> {
+                        ChatScreen(vm = chatVm)
+                    }
+                    composable<SettingsRoute> {
+                        SettingsScreen(vm = chatVm)
+                    }
+                }
             }
         }
+    }
+}
+
+/** Tab 切换：保存各 Tab 自己的返回栈（saveState/restoreState），不重复压栈 */
+private fun navigateTab(nav: NavHostController, route: Any) {
+    nav.navigate(route) {
+        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }
