@@ -1,6 +1,6 @@
 package com.interview.app.data
 
-import com.interview.app.di.AppContainer
+import com.interview.app.di.koinGet
 import com.interview.app.domain.Category
 import com.interview.app.domain.Question
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +58,7 @@ private data class SeedQuestion(
  * 另外无论是否改过，pairKey 缺失都会回填（配对关系是元数据，不影响用户内容）。
  */
 suspend fun seedIfNeeded() {
-    val repo = AppContainer.repository()
+    val repo = koinGet<QuestionRepository>()
     val seeds = loadAllSeedQuestions()
     if (repo.isEmpty()) {
         repo.insertAll(seeds)

@@ -18,6 +18,12 @@ kotlinxIo = "0.8.0"
 # 端侧推理：Android/iOS 走 MediaPipe LLM Inference，桌面 JVM 走 llama.cpp 的 Java 绑定
 mediapipe = "0.10.35"
 llamaCpp = "4.2.0"
+# 语音转文字兜底方案的模型压缩包解压（tar.bz2，Android 无内置 bz2 解压，commons-compress 纯 Java 实现）
+commonsCompress = "1.27.1"
+# Markdown 解析器（org.intellij.markdown，纯 Kotlin 多平台，无 compose 依赖；配合自写渲染组件用）
+markdown = "0.7.11"
+# 依赖注入：Koin（Compose Multiplatform 官方支持；koin-compose 提供 koinInject 组合函数）
+koin = "4.1.1"
 
 [libraries]
 # Compose Multiplatform 1.12.0 起，compose.runtime / compose.material3 这类访问器已废弃，
@@ -44,6 +50,13 @@ lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifec
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 
+# Markdown 解析（题库答案 / AI 回复的富文本渲染）
+jetbrains-markdown = { module = "org.jetbrains:markdown", version.ref = "markdown" }
+
+# 依赖注入
+koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
+koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koin" }
+
 # Android-only (androidApp module)
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 
@@ -56,6 +69,7 @@ kotlinx-io-core = { module = "org.jetbrains.kotlinx:kotlinx-io-core", version.re
 
 # 端侧大模型推理
 mediapipe-tasks-genai = { module = "com.google.mediapipe:tasks-genai", version.ref = "mediapipe" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
 llama-cpp-java = { module = "de.kherud:llama", version.ref = "llamaCpp" }
 
 [plugins]

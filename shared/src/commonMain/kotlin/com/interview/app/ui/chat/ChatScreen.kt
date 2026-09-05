@@ -8,21 +8,25 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,12 +54,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.interview.app.data.chat.ChatMessage
 import com.interview.app.data.chat.ChatRole
+import com.interview.app.data.voice.VoiceInput
+import com.interview.app.data.voice.VoiceStatus
+import com.interview.app.domain.Category
 import com.interview.app.i18n.LocalStrings
 import com.interview.app.ui.components.AppIcons
+import com.interview.app.ui.components.MarkdownText
+import com.interview.app.ui.settings.formatMb
+
+/** 「存入题库」弹窗的数据：question = 用户的问题，answer = AI 回复 */
+private data class SaveDraft(val question: String, val answer: String)
 
 /**
  * AI 对话页：豆包式 iOS 风格 ——
@@ -70,14 +84,108 @@ fun ChatScreen(vm: ChatViewModel) {
     var showClearConfirm by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
+    // 语音转文字：Android 有系统语音服务走系统识别；没有则走 sherpa-onnx 离线识别
+    // （首次自动从 ModelScope 下载模型，需麦克风权限）；桌面 / iOS isSupported=false，
+    // 输入栏会自动隐藏麦克风按钮
+    val voice = remember { VoiceInput() }
+    var listening by remember { mutableStateOf(false) }
+    // 识别失败/未听到内容/设备无语音服务时的瞬时提示
+    var voiceHint by remember { mutableStateOf(false) }
+    // 离线识别的准备工作状态（模型下载进度等）
+    var voiceStatus by remember { mutableStateOf<VoiceStatus?>(null) }
+    // 麦克风权限：申请通过后接着启动刚才被打断的那次语音输入
+    var pendingVoiceStart by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // 长按说话会话中：松手即结束（区别于短按的免提模式，再点一次才结束）
+    var holdSession by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose { voice.destroy() }
+    }
+    val micPermissionRequest = rememberMicPermissionRequest { granted ->
+        if (granted) pendingVoiceStart?.invoke()
+        pendingVoiceStart = null
+    }
+
+    LaunchedEffect(voiceHint) {
+        if (voiceHint) {
+            kotlinx.coroutines.delay(3000)
+            voiceHint = false
+        }
+    }
+
+    fun beginVoice() {
+        // 保留已输入的文字，识别结果追加在后面
+        val base = if (input.isBlank()) "" else input + " "
+        listening = true
+        voice.start(
+            onStatus = { voiceStatus = it },
+            onPartial = { partial -> input = base + partial },
+            onFinal = { text ->
+                listening = false
+                voiceStatus = null
+                if (text.isNullOrBlank()) {
+                    input = base.trimEnd()
+                    voiceHint = true
+                } else {
+                    input = base + text
+                }
+            },
+        )
+    }
+
+    fun startVoiceSession() {
+        when {
+            // 兜底路径需要麦克风权限：先申请，通过后自动继续
+            voice.needsMicPermission && !voice.hasMicPermission() -> {
+                pendingVoiceStart = { beginVoice() }
+                micPermissionRequest()
+            }
+            else -> beginVoice()
+        }
+    }
+
+    /** 短按麦克风：免提模式——开始/结束各点一次，识别结果照常进输入框 */
+    fun tapMic() {
+        when {
+            listening || voiceStatus != null -> voice.stop()
+            else -> startVoiceSession()
+        }
+    }
+
+    /** 长按麦克风开始：按住说话（微信式） */
+    fun holdStart() {
+        if (listening || voiceStatus != null) return // 已在聆听中，长按不重复开始
+        holdSession = true
+        startVoiceSession()
+    }
+
+    /** 长按结束：松手即收尾，识别文字留在输入框里，点发送即可 */
+    fun holdEnd() {
+        if (!holdSession) return
+        holdSession = false
+        if (listening || voiceStatus != null) voice.stop()
+    }
+
     // 新消息 / 流式增量到达时滚到底部（messages.size 变化 或 draft 增长都触发）
     LaunchedEffect(state.messages.size, state.draft?.length) {
         val last = if (state.draft != null) state.messages.size else state.messages.lastIndex
         if (last >= 0) listState.animateScrollToItem(last)
     }
 
+    // 存入题库弹窗：非空 = 打开（question->answer 的一轮问答）
+    var saveDraft by remember { mutableStateOf<SaveDraft?>(null) }
+    // 「已存入题库」瞬时提示，2.5 秒自动消失
+    LaunchedEffect(state.savedToBank) {
+        if (state.savedToBank != null) {
+            kotlinx.coroutines.delay(2500)
+            vm.consumeSavedToBank()
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        // inset 全部交给下面 Column 里的 safeDrawing 统一处理，
+        // 避免 Scaffold 自带的导航栏内边距再和 imePadding 叠加
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -95,7 +203,11 @@ fun ChatScreen(vm: ChatViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .imePadding(),
+                // 先吃掉 Scaffold 已应用的内边距（顶栏高度），再用 safeDrawing 补齐剩余的
+                // 底部安全区：键盘弹出时 = 键盘高度（输入栏贴住键盘），收起时 = 导航栏高度。
+                // 之前 .imePadding() 与外层底栏/Scaffold 的 inset 各算各的，叠加出大段空白
+                .consumeWindowInsets(padding)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
             if (state.messages.isEmpty() && state.draft == null) {
                 EmptyChat(Modifier.weight(1f))
@@ -108,8 +220,22 @@ fun ChatScreen(vm: ChatViewModel) {
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    items(state.messages, key = { "m${it.id}" }) { msg ->
-                        MessageItem(msg, generating = false)
+                    itemsIndexed(state.messages, key = { _, m -> "m${m.id}" }) { i, msg ->
+                        // AI 回复往前找它对应的用户问题（存题库用）
+                        val question =
+                            if (msg.role == ChatRole.ASSISTANT) {
+                                state.messages.take(i).lastOrNull { it.role == ChatRole.USER }?.content
+                            } else {
+                                null
+                            }
+                        MessageItem(
+                            msg,
+                            generating = false,
+                            question = question,
+                            onSaveToBank = {
+                                if (question != null) saveDraft = SaveDraft(question, msg.content)
+                            },
+                        )
                     }
                     if (state.draft != null) {
                         item(key = "draft") {
@@ -122,10 +248,59 @@ fun ChatScreen(vm: ChatViewModel) {
                 }
             }
 
+            when (val st = voiceStatus) {
+                is VoiceStatus.DownloadingModel -> {
+                    val total = if (st.totalBytes > 0) " / ${formatMb(st.totalBytes)}" else ""
+                    Text(
+                        "${s.voiceDownloading} ${formatMb(st.bytesDownloaded)}$total",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    )
+                }
+                VoiceStatus.Preparing -> Text(
+                    s.voicePreparing,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                )
+                null -> Unit
+            }
+            if (voiceHint) {
+                Text(
+                    s.voiceNoMatch,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                )
+            }
+            state.savedToBank?.let {
+                Text(
+                    "${s.savedToBank}：$it",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                )
+            }
+
             InputRow(
                 text = input,
                 onTextChange = { input = it },
                 generating = state.generating,
+                voiceSupported = voice.isSupported,
+                listening = listening,
+                onMicTap = { tapMic() },
+                onMicHoldStart = { holdStart() },
+                onMicHoldEnd = { holdEnd() },
                 onSend = {
                     vm.sendMessage(input)
                     input = ""
@@ -151,6 +326,99 @@ fun ChatScreen(vm: ChatViewModel) {
             },
         )
     }
+
+    saveDraft?.let { draft ->
+        SaveToBankDialog(
+            draft = draft,
+            onConfirm = { category, title ->
+                vm.saveToQuestionBank(draft.question, draft.answer, category, title)
+                saveDraft = null
+            },
+            onDismiss = { saveDraft = null },
+        )
+    }
+}
+
+/**
+ * 存入题库弹窗：选分类 + 可编辑标题（默认取用户问题），答案正文原样入库。
+ */
+@Composable
+private fun SaveToBankDialog(
+    draft: SaveDraft,
+    onConfirm: (categoryId: String, title: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val s = LocalStrings.current
+    var category by remember { mutableStateOf(Category.ANDROID) }
+    var title by remember { mutableStateOf(draft.question.take(50)) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(s.saveBankTitle, style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    s.saveBankCategory,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Category.all.forEach { c ->
+                        val selected = c == category
+                        Text(
+                            "${c.emoji} ${c.displayName}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainer
+                                    },
+                                )
+                                .clickable { category = c }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(s.saveBankTitleLabel, style = MaterialTheme.typography.labelSmall) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                    ),
+                )
+                Text(
+                    draft.answer.replace(Regex("\\s+"), " ").take(60) + "…",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(category.id, title) },
+                enabled = title.isNotBlank(),
+            ) { Text(s.save) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(s.cancel) }
+        },
+    )
 }
 
 @Composable
@@ -192,7 +460,13 @@ private fun EmptyChat(modifier: Modifier = Modifier) {
  * AI 消息：左侧圆形头像 + 正文直接排在页面底色上（无气泡），更像阅读答案而非聊天贴纸。
  */
 @Composable
-private fun MessageItem(message: ChatMessage, generating: Boolean) {
+private fun MessageItem(
+    message: ChatMessage,
+    generating: Boolean,
+    question: String? = null,
+    onSaveToBank: () -> Unit = {},
+) {
+    val s = LocalStrings.current
     val isUser = message.role == ChatRole.USER
     if (isUser) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -229,15 +503,34 @@ private fun MessageItem(message: ChatMessage, generating: Boolean) {
                 )
             }
             Column(Modifier.weight(1f, fill = false)) {
-                // 正文直接排在底色上，长答案阅读体验更好
-                Text(
+                // 正文直接排在底色上（Markdown 渲染：列表/代码块/行内代码等），长答案阅读体验更好
+                MarkdownText(
                     text = message.content,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    baseStyle = MaterialTheme.typography.bodyLarge,
                 )
                 if (generating) {
                     if (message.content.isEmpty()) {
                         TypingDots(Modifier.padding(top = 8.dp))
+                    }
+                } else if (question != null && message.content.isNotBlank()) {
+                    // 完成的 AI 回复且找得到对应问题：提供「存入题库」入口
+                    Row(
+                        modifier = Modifier.padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            AppIcons.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            s.saveToBank,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clickable(onClick = onSaveToBank),
+                        )
                     }
                 }
             }
@@ -272,12 +565,17 @@ private fun TypingDots(modifier: Modifier = Modifier) {
     }
 }
 
-/** 悬浮胶囊输入栏：圆角输入框 + 圆形发送/停止键 */
+/** 悬浮胶囊输入栏：圆角输入框 + 麦克风键（短按免提 / 长按说话） + 圆形发送/停止键 */
 @Composable
 private fun InputRow(
     text: String,
     onTextChange: (String) -> Unit,
     generating: Boolean,
+    voiceSupported: Boolean,
+    listening: Boolean,
+    onMicTap: () -> Unit,
+    onMicHoldStart: () -> Unit,
+    onMicHoldEnd: () -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
@@ -293,7 +591,7 @@ private fun InputRow(
         OutlinedTextField(
             value = text,
             onValueChange = onTextChange,
-            placeholder = { Text(s.chatInputHint) },
+            placeholder = { Text(if (listening) s.voiceListening else s.chatInputHint) },
             modifier = Modifier.weight(1f),
             maxLines = 5,
             shape = RoundedCornerShape(22.dp),
@@ -304,6 +602,56 @@ private fun InputRow(
                 unfocusedBorderColor = Color.Transparent,
             ),
         )
+        // 麦克风键：仅支持的平台上显示；聆听中红色脉冲提示
+        if (voiceSupported) {
+            val pulse = rememberInfiniteTransition(label = "mic")
+            val micAlpha by pulse.animateFloat(
+                initialValue = 1f,
+                targetValue = 0.4f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 600),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "micAlpha",
+            )
+            val (micBg, micTint) = if (listening) {
+                MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.outline
+            }
+            Box(
+                modifier = Modifier
+                    .padding(bottom = 4.dp)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(micBg)
+                    // 短按 = 免提开始/结束；长按 = 按住说话、松手结束（微信式）
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { onMicTap() },
+                            onLongPress = { onMicHoldStart() },
+                            onPress = {
+                                try {
+                                    awaitRelease()
+                                } catch (_: Exception) {
+                                    // 手势被取消（如滚动手势接管）
+                                }
+                                onMicHoldEnd()
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    AppIcons.Mic,
+                    contentDescription = s.voiceStart,
+                    tint = micTint,
+                    modifier = Modifier
+                        .size(19.dp)
+                        .then(if (listening) Modifier.alpha(micAlpha) else Modifier),
+                )
+            }
+        }
         // 圆形动作键：生成中是红色停止，否则是主色发送
         val canSend = text.isNotBlank() && !generating
         val (bg, tint) = when {

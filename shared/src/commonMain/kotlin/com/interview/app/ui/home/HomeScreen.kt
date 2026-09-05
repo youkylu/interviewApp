@@ -41,8 +41,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.interview.app.data.loadAllSeedQuestions
-import com.interview.app.di.AppContainer
+import com.interview.app.data.QuestionRepository
 import com.interview.app.domain.Category
+import com.interview.app.di.koinGet
 import com.interview.app.i18n.AppLanguage
 import com.interview.app.i18n.LocalLanguage
 import com.interview.app.i18n.LocalStrings
@@ -170,7 +171,7 @@ fun HomeScreen(
                 TextButton(onClick = {
                     showRestore = false
                     scope.launch(Dispatchers.IO) {
-                        AppContainer.repository().restoreBuiltIn(loadAllSeedQuestions())
+                        koinGet<QuestionRepository>().restoreBuiltIn(loadAllSeedQuestions())
                     }
                 }) { Text(s.restoreConfirm) }
             },

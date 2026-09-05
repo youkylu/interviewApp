@@ -50,6 +50,13 @@ kotlin {
             implementation(libs.androidx.room3.runtime)
             implementation(libs.androidx.sqlite.bundled)
 
+            // Markdown 解析（题库答案 / AI 回复富文本，配合 ui/components/MarkdownText.kt 渲染）
+            implementation(libs.jetbrains.markdown)
+
+            // Koin 依赖注入（koin-compose 提供 koinInject 组合函数）
+            implementation(libs.koin.core)
+            implementation(libs.koin.compose)
+
             // 导航与 ViewModel（CMP 版）
             implementation(libs.navigation.compose)
             implementation(libs.lifecycle.viewmodel.compose)
@@ -67,6 +74,14 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             // MediaPipe LLM Inference：Android 端侧大模型推理
             implementation(libs.mediapipe.tasks.genai)
+            // sherpa-onnx：语音转文字兜底方案（小米等无系统语音服务的设备）。
+            // jar 来自官方 JitPack AAR v1.13.5 的 classes.jar；
+            // 对应的 libsherpa-onnx-jni.so / libonnxruntime.so 在 androidApp/src/main/jniLibs/
+            implementation(files("src/androidMain/libs/sherpa-onnx-1.13.5.jar"))
+            // 纯 Java 的 tar.bz2 解包（离线语音模型压缩包用 bz2 格式，Android 无内置解压）
+            implementation(libs.commons.compress)
+            // 麦克风权限申请（rememberLauncherForActivityResult）
+            implementation(libs.androidx.activity.compose)
         }
 
         jvmMain.dependencies {

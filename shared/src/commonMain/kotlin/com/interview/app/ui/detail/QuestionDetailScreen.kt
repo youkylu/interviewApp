@@ -40,11 +40,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.interview.app.di.AppContainer
+import com.interview.app.data.QuestionRepository
 import com.interview.app.domain.Category
 import com.interview.app.domain.Question
+import org.koin.compose.koinInject
 import com.interview.app.i18n.LocalStrings
 import com.interview.app.ui.components.AppIcons
+import com.interview.app.ui.components.MarkdownText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -56,7 +58,7 @@ fun QuestionDetailScreen(
     category: Category,
     onBack: () -> Unit,
 ) {
-    val repo = AppContainer.repository()
+    val repo = koinInject<QuestionRepository>()
     val s = LocalStrings.current
     val vm = remember { QuestionDetailViewModel(repo) }
     val scope = rememberCoroutineScope()
@@ -286,7 +288,8 @@ private fun Section(label: String, text: String) {
                 modifier = Modifier.padding(vertical = 10.dp),
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
-            Text(text = text, style = MaterialTheme.typography.bodyLarge)
+            // 富文本渲染：标题/列表/代码块/行内代码/粗体等，纯文本也能正常显示
+            MarkdownText(text = text)
         }
     }
 }

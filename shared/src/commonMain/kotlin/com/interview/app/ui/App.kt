@@ -1,5 +1,7 @@
 package com.interview.app.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -11,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -19,12 +22,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.interview.app.data.QuestionRepository
+import com.interview.app.data.chat.ChatRepository
 import com.interview.app.data.chat.ChatSettingsStore
 import com.interview.app.data.seedIfNeeded
-import com.interview.app.di.AppContainer
 import com.interview.app.domain.Category
 import com.interview.app.i18n.LocalStrings
 import com.interview.app.i18n.ProvideStrings
+import org.koin.compose.koinInject
 import com.interview.app.ui.chat.ChatScreen
 import com.interview.app.ui.chat.ChatViewModel
 import com.interview.app.ui.components.AppIcons
@@ -67,15 +72,16 @@ fun App() {
             val s = LocalStrings.current
 
             // 对话页 / 设置页共享同一个 ChatViewModel（端侧模型加载状态跨页一致）。
-            // init() 幂等：组合阶段早于 LaunchedEffect，必须先确保容器就绪
+            // 依赖从 Koin 解析；VM 本身仍用根部 remember——跨 Tab 共享语义由它保证
+            val chatRepo = koinInject<ChatRepository>()
+            val settingsStore = koinInject<ChatSettingsStore>()
+            val questionRepo = koinInject<QuestionRepository>()
             val chatVm = remember {
-                AppContainer.init()
-                ChatViewModel(AppContainer.chatRepository(), ChatSettingsStore())
+                ChatViewModel(chatRepo, settingsStore, questionRepo)
             }
 
             // 启动时导入内置题库（中英文都会导入；已有数据则增量补录新题）
             LaunchedEffect(Unit) {
-                AppContainer.init()
                 seedIfNeeded()
             }
 
@@ -88,9 +94,14 @@ fun App() {
                     destination?.hasRoute<ChatRoute>() == true ||
                     destination?.hasRoute<SettingsRoute>() == true
 
+            // 键盘弹出时隐藏底栏：material3 的 NavigationBar 自带 IME 内边距会顶到键盘上方，
+            // 再叠加 ChatScreen 自己的 imePadding 会产生一大段空白（聊天 App 的标准做法是
+            // 键盘打开时收起底栏，让输入栏直接贴住键盘）
+            val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
             Scaffold(
                 bottomBar = {
-                    if (isTopLevel) {
+                    if (isTopLevel && !imeVisible) {
                         NavigationBar {
                             NavigationBarItem(
                                 selected = destination?.hasRoute<HomeRoute>() == true,

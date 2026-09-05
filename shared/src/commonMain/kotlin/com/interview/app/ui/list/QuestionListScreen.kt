@@ -36,9 +36,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.interview.app.di.AppContainer
+import com.interview.app.data.QuestionRepository
 import com.interview.app.domain.Category
 import com.interview.app.domain.Question
+import org.koin.compose.koinInject
 import com.interview.app.i18n.AppLanguage
 import com.interview.app.i18n.LocalLanguage
 import com.interview.app.i18n.LocalStrings
@@ -57,9 +58,10 @@ fun QuestionListScreen(
 ) {
     val s = LocalStrings.current
     val language = LocalLanguage.current
-    // 语言变化时重建 VM，列表数据随语言切换
+    // 语言变化时重建 VM，列表数据随语言切换（仓库从 Koin 取，VM 生命周期仍由 remember 管）
+    val repo = koinInject<QuestionRepository>()
     val vm = remember(category, language) {
-        QuestionListViewModel(AppContainer.repository(), category, language)
+        QuestionListViewModel(repo, category, language)
     }
     val questions by vm.items.collectAsState()
     val isLoading by vm.isLoading.collectAsState()

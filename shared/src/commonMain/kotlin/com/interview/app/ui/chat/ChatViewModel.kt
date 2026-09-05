@@ -2,6 +2,7 @@ package com.interview.app.ui.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.interview.app.data.QuestionRepository
 import com.interview.app.data.chat.ChatMessage
 import com.interview.app.data.chat.ChatRepository
 import com.interview.app.data.chat.ChatRole
@@ -11,6 +12,8 @@ import com.interview.app.data.chat.ChatSource
 import com.interview.app.data.chat.ModelDownloader
 import com.interview.app.data.chat.OnDeviceEngine
 import com.interview.app.data.chat.RemoteChatEngine
+import com.interview.app.domain.Category
+import com.interview.app.domain.Question
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +40,8 @@ data class ChatUiState(
     val downloadDone: Boolean = false,
     /** 错误提示（snackbar / 消息条），null = 无 */
     val error: String? = null,
+    /** 「已存入题库」瞬时提示（非空 = 刚保存成功，展示题目标题） */
+    val savedToBank: String? = null,
 )
 
 /**
@@ -47,6 +52,7 @@ data class ChatUiState(
 class ChatViewModel(
     private val repo: ChatRepository,
     private val settingsStore: ChatSettingsStore,
+    private val questionRepo: QuestionRepository,
     private val remoteEngine: RemoteChatEngine = RemoteChatEngine(),
     private val onDeviceEngine: OnDeviceEngine = OnDeviceEngine(),
     private val downloader: ModelDownloader = ModelDownloader(),
@@ -86,25 +92,58 @@ class ChatViewModel(
             // 用户消息先落库（Room 流会把它刷回 state.messages）
             repo.append(ChatRole.USER, content)
             var draft = ""
+            var usedOnDevice = _state.value.settings.source == ChatSource.ON_DEVICE
             _state.update { it.copy(draft = "") }
             try {
-                val flow = if (_state.value.settings.source == ChatSource.REMOTE) {
-                    remoteEngine.stream(_state.value.settings, history)
-                } else {
-                    onDeviceEngine.generateStream(buildPrompt(history))
-                }
-                flow.collect { delta ->
-                    draft += delta
-                    _state.update { it.copy(draft = draft) }
-                }
-                finishDraft(draft, fromOnDevice = _state.value.settings.source == ChatSource.ON_DEVICE)
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) {
-                    // 用户点了停止：已生成的半截内容照样保留落库
-                    finishDraft(draft, fromOnDevice = false)
+                try {
+                    if (usedOnDevice) {
+                        onDeviceEngine.generateStream(buildPrompt(history)).collect { delta ->
+                            draft += delta
+                            _state.update { it.copy(draft = draft) }
+                        }
+                    } else {
+                        remoteEngine.stream(_state.value.settings, history).collect { delta ->
+                            draft += delta
+                            _state.update { it.copy(draft = draft) }
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
+                } catch (primaryError: Throwable) {
+                    // 主来源失败：另一路配置过就自动切换重试一次（远程 ⇄ 端侧）
+                    val fallback = fallbackSource(usedOnDevice) ?: throw primaryError
+                    if (draft.isNotBlank()) draft += "\n\n"
+                    usedOnDevice = fallback == ChatSource.ON_DEVICE
+                    _state.update {
+                        it.copy(
+                            error = if (usedOnDevice) "远程请求失败，已自动切换端侧模型"
+                            else "端侧生成失败，已自动切换远程模型",
+                        )
+                    }
+                    if (usedOnDevice && !onDeviceEngine.isLoaded) {
+                        val s = _state.value.settings
+                        onDeviceEngine.load(s.onDeviceModelPath, s.temperature, s.maxTokens)
+                        _state.update { it.copy(onDeviceLoaded = true) }
+                    }
+                    if (usedOnDevice) {
+                        onDeviceEngine.generateStream(buildPrompt(history)).collect { delta ->
+                            draft += delta
+                            _state.update { it.copy(draft = draft) }
+                        }
+                    } else {
+                        remoteEngine.stream(_state.value.settings, history).collect { delta ->
+                            draft += delta
+                            _state.update { it.copy(draft = draft) }
+                        }
+                    }
                 }
-                // 失败时把错误显示成一条 assistant 消息（半截内容也带上）
+                finishDraft(draft, fromOnDevice = usedOnDevice)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // 用户点了停止：已生成的半截内容照样保留落库
+                finishDraft(draft, fromOnDevice = false)
+                throw e
+            } catch (e: Throwable) {
+                // 两路都失败：把错误显示成一条 assistant 消息（半截内容也带上）
                 val msg = buildString {
                     if (draft.isNotEmpty()) append(draft).append("\n\n")
                     append(e.message ?: e.toString())
@@ -126,6 +165,39 @@ class ChatViewModel(
 
     fun clearHistory() {
         viewModelScope.launch { repo.clear() }
+    }
+
+    // ---------------- 存入题库 ----------------
+
+    /**
+     * 把一轮问答（[question] = 用户的问题，[answer] = AI 回复）保存为一条自建题。
+     * lang 留空 = 通用题，中英文模式下都可见；isBuiltIn=false 不受题库更新影响。
+     */
+    fun saveToQuestionBank(question: String, answer: String, categoryId: String, title: String) {
+        val q = question.trim()
+        val a = answer.trim()
+        if (q.isEmpty() || a.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val cleanTitle = title.trim().ifEmpty { q }
+            questionRepo.insert(
+                Question(
+                    category = Category.fromId(categoryId),
+                    title = cleanTitle,
+                    // 列表卡片摘要：答案压成单行取前 60 字
+                    summary = a.replace(Regex("\\s+"), " ").take(60),
+                    content = q,
+                    answer = a,
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+            _state.update { it.copy(savedToBank = cleanTitle) }
+        }
+    }
+
+    fun consumeSavedToBank() {
+        _state.update { it.copy(savedToBank = null) }
     }
 
     // ---------------- 端侧模型 ----------------
@@ -189,6 +261,21 @@ class ChatViewModel(
     }
 
     // ---------------- 内部 ----------------
+
+    /**
+     * 主来源失败后的兜底来源：当前用远程且配置了端侧模型 → 切端侧；
+     * 当前用端侧且配置了远程 API → 切远程；另一路没配置则返回 null（直接报错）。
+     */
+    private fun fallbackSource(currentlyOnDevice: Boolean): ChatSource? {
+        val s = _state.value.settings
+        return if (currentlyOnDevice) {
+            if (s.remoteBaseUrl.isNotBlank() && s.remoteApiKey.isNotBlank() && s.remoteModel.isNotBlank()) {
+                ChatSource.REMOTE
+            } else null
+        } else {
+            if (s.onDeviceModelPath.isNotBlank()) ChatSource.ON_DEVICE else null
+        }
+    }
 
     /**
      * 端侧引擎没有会话概念，多轮历史在这里拼成一段 prompt。

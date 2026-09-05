@@ -25,7 +25,8 @@ Compose Multiplatform 四端面试题 App（Windows / macOS / Android / iOS）�
 - 模块结构 **shared + androidApp + desktopApp + iosApp**（用户明确要求 Android 独立成模块，便于单独调试；不要退回单模块 composeApp）
 - 分页用 SQL `LIMIT/OFFSET` + `COUNT(*)`；搜索用 `LIKE`，**不做 FTS**
 - 题库种子放 `composeResources/files/seed_questions.json`，首启动导入（不硬编码进 Kotlin，避免 64KB 方法体上限）
-- 导航用 CMP 版 navigation-compose + `@Serializable` 类型安全路由；状态用 ViewModel + StateFlow；DI 手写，不引 Koin
+- 导航用 CMP 版 navigation-compose + `@Serializable` 类型安全路由；状态用 ViewModel + StateFlow
+- DI：**Koin 4.1.1**（2026-09-05 用户明确要求，从手写 AppContainer 迁移）。commonMain 加 koin-core + koin-compose（只用 koinInject，不引 koin-compose-viewmodel）；模块在 di/AppModule.kt（AppDatabase/QuestionRepository/ChatRepository/ChatSettingsStore 四个 single）；initKoin() 幂等，各端入口调用（Application.onCreate / main.kt / MainViewController）；非组合代码用 koinGet<T>()（= defaultContext().get().get(T::class)，注意 KoinContext 无参 get() 返回的是 Koin 实例本身）；VM 仍由 UI remember 创建、依赖走 koinInject（列表 VM 要按 (分类,语言) 重建、ChatViewModel 跨 Tab 共享，koinViewModel 语义会破坏这两点）
 - 内置题可改可删，配「恢复内置题库」
 
 ## 本机构建约定（重要）
