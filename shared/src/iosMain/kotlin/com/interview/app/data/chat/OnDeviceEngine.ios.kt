@@ -36,7 +36,7 @@ actual class OnDeviceEngine {
  * 接入 MediaPipe iOS 后可直接复用。
  */
 actual val onDeviceModelUrlDefault: String =
-    "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
+    "https://hf-mirror.com/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
 
 actual val onDeviceModelExtension: String = ".task"
 

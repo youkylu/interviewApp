@@ -36,9 +36,26 @@ val MIGRATION_2_3 = Migration(2, 3) { connection ->
 }
 
 /**
- * v3 → v4：AI 对话的消息历史表。新表不需要迁移旧数据，建表即可（Room 自动执行 CREATE TABLE）。
+ * v3 → v4：AI 对话的消息历史表。
+ *
+ * **必须在迁移里显式建表**——Room 的手动迁移不会按实体自动执行 CREATE TABLE
+ * （2026-09-05 用户实测踩坑：空迁移 → 启动即崩
+ * "Migration didn't properly handle: chat_messages, Found: columns = {}"，
+ * 且迁移失败不写版本号，不修的话每次启动都崩）。
+ * 建表 SQL 必须与 [ChatMessageEntity] 注解生成的期望 schema 完全一致：
+ * id 自增主键，Boolean 存 INTEGER，全部 NOT NULL，无索引。
  */
-val MIGRATION_3_4 = Migration(3, 4) { _ -> /* chat_messages 是新表，Room 按实体自动建 */ }
+val MIGRATION_3_4 = Migration(3, 4) { connection ->
+    connection.execSQL(
+        "CREATE TABLE IF NOT EXISTS `chat_messages` (" +
+            "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`role` TEXT NOT NULL, " +
+            "`content` TEXT NOT NULL, " +
+            "`createdAt` INTEGER NOT NULL, " +
+            "`fromOnDevice` INTEGER NOT NULL" +
+            ")"
+    )
+}
 
 /**
  * 统一收口的构建逻辑：

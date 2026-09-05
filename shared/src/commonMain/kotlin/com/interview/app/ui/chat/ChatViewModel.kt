@@ -29,8 +29,11 @@ data class ChatUiState(
     /** 端侧模型是否已加载 */
     val onDeviceLoaded: Boolean = false,
     val onDeviceLoading: Boolean = false,
-    /** 端侧模型下载进度，null = 没在下载 */
+    /** 端侧模型下载进度（0..1），null = 没在下载 */
     val downloadProgress: Float? = null,
+    /** 已下载字节 / 总字节（总量未知时 totalBytes=-1），供 UI 显示「xx MB / yy MB」 */
+    val downloadBytes: Long = 0L,
+    val downloadTotal: Long = -1L,
     val downloadDone: Boolean = false,
     /** 错误提示（snackbar / 消息条），null = 无 */
     val error: String? = null,
@@ -153,13 +156,15 @@ class ChatViewModel(
 
     fun downloadModel(url: String, targetPath: String) {
         if (downloadJob?.isActive == true) return
-        _state.update { it.copy(downloadProgress = 0f, downloadDone = false, error = null) }
+        _state.update { it.copy(downloadProgress = 0f, downloadBytes = 0L, downloadTotal = -1L, downloadDone = false, error = null) }
         downloadJob = viewModelScope.launch {
             try {
                 downloader.download(url, targetPath).collect { p ->
                     _state.update { s ->
                         s.copy(
                             downloadProgress = if (p.fraction >= 0f) p.fraction else s.downloadProgress,
+                            downloadBytes = p.bytesDownloaded,
+                            downloadTotal = p.totalBytes,
                             downloadDone = p.totalBytes > 0 && p.bytesDownloaded >= p.totalBytes,
                         )
                     }

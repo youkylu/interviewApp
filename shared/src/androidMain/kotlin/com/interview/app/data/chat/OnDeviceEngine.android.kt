@@ -227,16 +227,18 @@ private fun nextDelta(lastPartial: AtomicReference<String>, partial: String): St
  * - 模型卡明确写了 "ready for deployment on Android using ... MediaPipe LLM Inference API"。
  * - 体积 546,660,344 字节（约 521 MiB），q8 在 S24 Ultra 上约 30 tokens/s。
  *
- * 验证方式：
- * `curl -sIL https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/...`
- * → 302 到 CDN，最终 HTTP/2 200、content-type: application/octet-stream、x-linked-size: 546660344。
+ * 下载源用 **ModelScope（魔搭）**：走国内 CDN（cdn-lfs-cn-1.modelscope.cn），
+ * 手机直连实测 5MB/s+，且 302 后的最终响应带 Content-Length（进度条可算百分比）。
+ * 注意：hf-mirror.com 已于 2026-09-05 实测退化为对 hf 的一级 308 重定向器（不再代理文件本体），
+ * huggingface.co 在国内不可直连，手机上会表现为「不报错但进度永远 0%」——勿再改回 hf-mirror。
+ * ModelScope 上该文件与 HF 同名同大小（546,660,344 字节），revision=master。
  *
- * 想换更小的可选（同为 litert-community、同样未设门槛）：
- * - `https://huggingface.co/litert-community/SmolLM-135M-Instruct/resolve/main/SmolLM-135M-Instruct_multi-prefill-seq_q8_ekv1280.task`（约 159 MiB，HTTP 200）
- * Gemma3-1B-IT 的 int4/int8 .task 也在 litert-community/Gemma3-1B-IT，但需先接受协议且下载需带 HF token。
+ * 想换更小的可选：
+ * - SmolLM-135M 的 .task 约 159 MiB（ModelScope 未同步，需回 HF 系下载）
+ * - Gemma3-1B-IT 的 int4/int8 .task 需先接受协议且下载需带 HF token。
  */
 actual val onDeviceModelUrlDefault: String =
-    "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
+    "https://modelscope.cn/models/litert-community/Qwen2.5-0.5B-Instruct/resolve/master/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
 
 actual val onDeviceModelExtension: String = ".task"
 

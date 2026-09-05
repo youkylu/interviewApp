@@ -231,12 +231,12 @@ actual class OnDeviceEngine {
  *   （0.5B 却有接近 470 MB，是因为 Qwen2.5 词表有 15 万+ token，embedding 本身就占大头。）
  * - GGUF 是 llama.cpp 原生格式，jllama 可直接加载，无需二次转换。
  *
- * 验证方式（2026-09-05 实测）：
- * `curl -sIL https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf`
- * → HTTP/2 302 到 `us.aws.cdn.hf.co` 的 Xet 桥接地址 → 最终 HTTP/2 200，
- * `content-type: application/octet-stream`、
- * `content-disposition: inline; filename="qwen2.5-0.5b-instruct-q4_k_m.gguf"`、
- * `content-length: 491400032`。
+ * 验证方式（2026-09-05 实测，ModelScope 魔搭）：
+ * `curl -sL -r 0-2097151 https://modelscope.cn/models/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/master/qwen2.5-0.5b-instruct-q4_k_m.gguf`
+ * → HTTP 302 到 `cdn-lfs-cn-1.modelscope.cn`（国内 CDN）→ 最终 206，带 `content-length`，
+ * 实测直连约 3.6 MB/s。文件与 HF 同名同大小（491,400,032 字节）。
+ * 注意：hf-mirror.com 已退化为对 huggingface.co 的一级 308 重定向器（不再代理文件），
+ * 国内直连 huggingface.co 不通，勿再改回 hf-mirror / huggingface。
  *
  * 想换更小的可选同一仓库的 `qwen2.5-0.5b-instruct-q2_k.gguf`（实测 415,182,688 字节，
  * 约 396 MB，只省了 70 MB 左右，性价比不高）；
@@ -244,7 +244,7 @@ actual class OnDeviceEngine {
  * 约 1.04 GB），但内存占用会翻一倍多。
  */
 actual val onDeviceModelUrlDefault: String =
-    "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+    "https://modelscope.cn/models/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/master/qwen2.5-0.5b-instruct-q4_k_m.gguf"
 
 actual val onDeviceModelExtension: String = ".gguf"
 

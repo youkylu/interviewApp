@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -81,6 +83,36 @@ fun SettingsScreen(vm: ChatViewModel) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
+            // ---- 错误提示条：下载 / 加载失败必须可见（否则点了没反应）----
+            state.error?.let { err ->
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SelectionContainer(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                        IconButton(onClick = { vm.consumeError() }, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                AppIcons.Close,
+                                contentDescription = s.cancel,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             // ---- 大模型配置：推理来源分段控件 ----
             GroupHeader(s.sectionModel)
             GroupCard {
@@ -198,9 +230,14 @@ fun SettingsScreen(vm: ChatViewModel) {
                         onValueChange = { v -> vm.updateSettings { it.copy(onDeviceModelPath = v.trim()) } },
                     )
 
-                    // 默认模型下载：左标签右紧凑按钮；下载中变进度条
+                    // 默认模型下载：左标签右紧凑按钮；下载中变进度条 + 实时字节数
                     if (state.downloadProgress != null) {
                         val p = state.downloadProgress ?: 0f
+                        val bytesText = if (state.downloadTotal > 0) {
+                            "${formatMb(state.downloadBytes)} / ${formatMb(state.downloadTotal)}"
+                        } else {
+                            formatMb(state.downloadBytes)
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -219,6 +256,13 @@ fun SettingsScreen(vm: ChatViewModel) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            Text(
+                                bytesText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End,
@@ -398,4 +442,10 @@ private fun <T : Number> NumericField(
             unfocusedBorderColor = Color.Transparent,
         ),
     )
+}
+
+/** 字节数 → "xx.x MB" 文本（一位小数；不依赖平台 Locale 的 format） */
+internal fun formatMb(bytes: Long): String {
+    val mbTenths = bytes * 10 / (1024L * 1024L)
+    return "${mbTenths / 10}.${mbTenths % 10} MB"
 }

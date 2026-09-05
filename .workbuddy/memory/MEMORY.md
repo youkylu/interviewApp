@@ -10,7 +10,7 @@ Compose Multiplatform 四端面试题 App（Windows / macOS / Android / iOS）�
 - App.kt：Scaffold + NavigationBar 三 Tab（题库/AI 对话/设置），单 NavHost 五路由；底栏只在根页显示（destination.route 与 object 路由 qualifiedName 比对）；Tab 切换 saveState/restoreState。ChatViewModel 在根部 remember 并共享两页——**remember 里必须先 AppContainer.init()**（组合早于 LaunchedEffect）。
 - 远程：RemoteChatEngine，Ktor 3.1.3 `preparePost`+手工 SSE 解析（**勿升 3.2.0**：字段名带空格致 minSdk24 D8 dex 失败）；HttpClient() 自动选平台引擎。历史裁 20 条。
 - 端侧：Android=MediaPipe tasks-genai 0.10.35（引擎/会话分层，采样参数在 LlmInferenceSession；默认 litert-community Qwen2.5-0.5B q8 .task，Gemma 要 HF token）；桌面=de.kherud:llama 4.2.0（4.x API `ModelParameters().setModel(path)`；取消只在 token 边界 break；默认 Qwen2.5-0.5B q4_k_m .gguf）；iOS 占位。
-- 数据：DB v4 加 chat_messages（MIGRATION_3_4 空迁移即可）；ChatSettings JSON 存三端偏好；ModelDownloader（kotlinx-io：SystemFileSystem 顶层属性/write(ByteArray,Int,Int)/readByteArray 扩展）.part 临时文件+原子改名。
+- 数据：DB v4 加 chat_messages（**MIGRATION_3_4 必须显式 CREATE TABLE，Room 手动迁移不自动建新表**——空迁移会启动即崩 "Migration didn't properly handle"，2026-09-05 实测踩坑）；ChatSettings JSON 存三端偏好；ModelDownloader（kotlinx-io：SystemFileSystem 顶层属性/write(ByteArray,Int,Int)/readByteArray 扩展）.part 临时文件+原子改名。
 - 流式渲染：draft 用独立 `ChatUiState.draft` 字段，完成才落库——**不能往消息列表 append 增量**（会产生重复行）。
 
 ## i18n 双语架构（2026-09-04 定型）

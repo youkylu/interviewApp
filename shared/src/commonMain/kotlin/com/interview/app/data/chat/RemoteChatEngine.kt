@@ -1,6 +1,7 @@
 package com.interview.app.data.chat
 
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.headers
 import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
@@ -40,7 +41,20 @@ class RemoteChatEngine {
 
     // 流式场景一次性客户端即可：每个 App 生命周期复用一个实例，
     // 但不同 baseUrl/Key 都在请求头里带，客户端本身无状态
-    private val client by lazy { HttpClient { expectSuccess = true } }
+    /**
+     * 超时策略：连接 15s、流式读空闲 30s（大模型首 token 可能较慢，但 30s 无输出
+     * 基本就是断连了）；总时长不限。失败要可见，不能无限挂着。
+     */
+    private val client by lazy {
+        HttpClient {
+            expectSuccess = true
+            install(HttpTimeout) {
+                connectTimeoutMillis = 15_000
+                socketTimeoutMillis = 30_000
+                requestTimeoutMillis = null
+            }
+        }
+    }
 
     /** 请求体（OpenAI chat 协议，只放我们用得到的字段） */
     @Serializable
