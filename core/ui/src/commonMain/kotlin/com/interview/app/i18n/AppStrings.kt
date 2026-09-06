@@ -109,6 +109,11 @@ data class AppStrings(
     val segOnDevice: String,
     val defaultModel: String,
     val download: String,
+    // TTS 语音播放（详情页）
+    val play: String,
+    val stopPlaying: String,
+    val ttsPreparing: String,
+    val ttsDownloading: (Int) -> String,
 )
 
 private val ZH = AppStrings(
@@ -191,6 +196,10 @@ private val ZH = AppStrings(
     segOnDevice = "端侧模型",
     defaultModel = "默认模型",
     download = "下载",
+    play = "朗读本题",
+    stopPlaying = "停止朗读",
+    ttsPreparing = "正在准备语音引擎…",
+    ttsDownloading = { percent -> "正在下载语音模型（$percent%）" },
 )
 
 private val EN = AppStrings(
@@ -273,6 +282,10 @@ private val EN = AppStrings(
     segOnDevice = "On-device",
     defaultModel = "Default model",
     download = "Download",
+    play = "Read aloud",
+    stopPlaying = "Stop reading",
+    ttsPreparing = "Preparing voice engine…",
+    ttsDownloading = { percent -> "Downloading voice model ($percent%)" },
 )
 
 fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {

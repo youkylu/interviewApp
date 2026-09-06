@@ -1,0 +1,100 @@
+package com.interview.app.data.voice
+
+import com.interview.app.domain.repository.TtsState
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * 桌面 JVM actual：系统自带 TTS 命令行（零依赖、离线）。
+ *
+ * - macOS：`say -r <速率> -f <临时文件>`——文本走临时文件，避开命令行参数
+ *   长度限制；速率参数默认约 175 wpm，按 [speed] 线性缩放；
+ * - Windows：PowerShell + System.Speech（SAPI）——命令行本身只传 ASCII 的
+ *   临时文件路径，正文运行时以 UTF-8 读入，规避非 ASCII 参数编码问题。
+ *
+ * 无逐块音频回调，状态按「段」粒度上报（Speaking[i] → 下一段）。
+ */
+actual class TtsPlayer actual constructor() {
+
+    private val active = AtomicBoolean(false)
+    private var worker: Thread? = null
+    private var process: Process? = null
+
+    private val isMac: Boolean = osName.contains("mac")
+    private val isWindows: Boolean = osName.contains("win")
+
+    actual val isSupported: Boolean get() = isMac || isWindows
+
+    actual fun speak(
+        segments: List<String>,
+        speed: Float,
+        onState: (TtsState) -> Unit,
+    ) {
+        stop()
+        if (segments.isEmpty()) return
+        active.set(true)
+        worker = Thread {
+            try {
+                segments.forEachIndexed { index, text ->
+                    if (!active.get()) return@Thread
+                    onState(TtsState.Speaking(index))
+                    val p = startSpeaking(text, speed).also { process = it }
+                    p.waitFor()
+                    process = null
+                    if (p.exitValue() != 0 && active.get()) {
+                        onState(TtsState.Error("系统 TTS 命令退出码 ${p.exitValue()}"))
+                        return@Thread
+                    }
+                }
+                if (active.get()) onState(TtsState.Stopped)
+            } catch (e: InterruptedException) {
+                onState(TtsState.Idle)
+            } catch (e: Throwable) {
+                if (active.get()) onState(TtsState.Error(e.message ?: "TTS playback failed"))
+            }
+        }.also { it.start() }
+    }
+
+    actual fun stop() {
+        active.set(false)
+        runCatching { process?.destroy() } // say/PowerShell 都响应 SIGTERM/kill
+        process = null
+    }
+
+    actual fun shutdown() {
+        stop()
+        worker?.interrupt()
+        worker = null
+    }
+
+    /** 启动一段朗读；进程阻塞到本段播完（调用方 waitFor） */
+    private fun startSpeaking(text: String, speed: Float): Process {
+        val tmp = File.createTempFile("interview_tts_", ".txt").apply {
+            deleteOnExit()
+            writeText(text, Charsets.UTF_8)
+        }
+        return if (isMac) {
+            // say 默认语速约 175 wpm
+            val rate = (BASE_RATE_MAC * speed).toInt().coerceIn(80, 400)
+            ProcessBuilder("say", "-r", rate.toString(), "-f", tmp.path).start()
+        } else {
+            // Windows SAPI：Rate 范围 -10..10，speed 1.0 → 0
+            val rate = ((speed - 1f) * RATE_UNIT_WIN).toInt().coerceIn(-10, 10)
+            // 命令行里只有 ASCII 路径；正文运行时用 UTF-8 读入，规避编码问题。
+            // PowerShell 的 $ 在 Kotlin 字符串里用 ${'$'} 转义
+            val path = tmp.path.replace("\\", "\\\\")
+            val cmd = "Add-Type -AssemblyName System.Speech; " +
+                "${'$'}s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
+                "${'$'}s.Rate = $rate; " +
+                "${'$'}s.Speak([System.IO.File]::ReadAllText('$path', " +
+                "[System.Text.Encoding]::UTF8))"
+            ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", cmd).start()
+        }
+    }
+
+    private companion object {
+        private val osName: String = System.getProperty("os.name", "").lowercase()
+        private const val BASE_RATE_MAC = 175
+        private const val RATE_UNIT_WIN = 5f
+    }
+}

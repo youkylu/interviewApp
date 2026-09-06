@@ -6,7 +6,10 @@ import com.interview.app.core.mvi.UiIntent
 import com.interview.app.core.mvi.UiState
 import com.interview.app.domain.Category
 import com.interview.app.domain.Question
+import com.interview.app.domain.repository.ChatSettingsStore
 import com.interview.app.domain.repository.QuestionRepository
+import com.interview.app.domain.repository.TtsEngineFactory
+import com.interview.app.domain.repository.TtsState
 import com.interview.app.domain.usecase.DeleteQuestionUseCase
 import com.interview.app.domain.usecase.SaveQuestionUseCase
 import androidx.lifecycle.viewModelScope
@@ -30,6 +33,8 @@ data class QuestionDetailUiState(
     val viewLang: String? = null,
     val isEditing: Boolean = false,
     val draft: Question? = null,
+    /** TTS 播放状态（仅查看态的顶栏播放按钮消费） */
+    val ttsState: TtsState = TtsState.Idle,
 ) : UiState {
 
     /** 当前实际展示的题目（查看语言切换后的结果） */
@@ -39,6 +44,16 @@ data class QuestionDetailUiState(
     /** 是否显示「中文 | English」对照切换（编辑模式不显示，避免草稿被切走） */
     val canSwitchLanguage: Boolean
         get() = !isEditing && !isNew && counterpart != null
+
+    /** 顶栏是否显示播放按钮：查看态且引擎可用 */
+    val canPlay: Boolean
+        get() = !isEditing && !isNew
+
+    /** 是否正在播放/准备中（按钮显示为停止） */
+    val isTtsBusy: Boolean
+        get() = ttsState is TtsState.Speaking ||
+            ttsState is TtsState.Preparing ||
+            ttsState is TtsState.Downloading
 }
 
 /** 详情页意图 */
@@ -62,6 +77,12 @@ sealed interface QuestionDetailIntent : UiIntent {
 
     /** 切换查看语言（zh / en） */
     data class SwitchLanguage(val lang: String) : QuestionDetailIntent
+
+    /** 播放/停止切换：空闲→整题连播；播放中→停止 */
+    data object TogglePlayback : QuestionDetailIntent
+
+    /** 停止朗读（进编辑模式等场景被动触发） */
+    data object StopPlayback : QuestionDetailIntent
 }
 
 /** 详情页一次性副作用 */
@@ -71,13 +92,15 @@ sealed interface QuestionDetailEffect : UiEffect {
 }
 
 /**
- * 题目详情页的 MVI 状态机：数据库观察、编辑草稿、保存 / 删除全部收敛在此，
+ * 题目详情页的 MVI 状态机：数据库观察、编辑草稿、保存 / 删除、TTS 朗读全部收敛在此，
  * Screen 只负责把 State 渲染出来、把用户动作 dispatch 进来。
  */
 class QuestionDetailViewModel(
     private val repo: QuestionRepository,
     private val saveQuestion: SaveQuestionUseCase,
     private val deleteQuestion: DeleteQuestionUseCase,
+    private val ttsFactory: TtsEngineFactory,
+    private val settingsStore: ChatSettingsStore,
     questionId: Long,
     category: Category,
 ) : MviViewModel<QuestionDetailUiState, QuestionDetailIntent, QuestionDetailEffect>(
@@ -86,6 +109,9 @@ class QuestionDetailViewModel(
         isEditing = questionId < 0L, // 新建题直接进编辑模式
     ),
 ) {
+
+    /** 页面级 TTS 引擎：进页面创建，onCleared 释放 */
+    private val tts = ttsFactory.create()
 
     init {
         if (questionId < 0L) {
@@ -109,6 +135,10 @@ class QuestionDetailViewModel(
                 }
             }
         }
+        // TTS 状态机：引擎回调线程 → StateFlow → 主线程 setState
+        viewModelScope.launch {
+            tts.state.collect { s -> setState { copy(ttsState = s) } }
+        }
     }
 
     /** 中英对照流：按 base 的 pairKey / lang 联动切换查询 */
@@ -131,6 +161,7 @@ class QuestionDetailViewModel(
     override suspend fun handleIntent(intent: QuestionDetailIntent) {
         when (intent) {
             QuestionDetailIntent.StartEdit -> {
+                tts.stop() // 编辑模式无播放按钮，朗读先停
                 setState { copy(isEditing = true, draft = shown ?: base) }
             }
 
@@ -168,8 +199,28 @@ class QuestionDetailViewModel(
             }
 
             is QuestionDetailIntent.SwitchLanguage -> {
+                // 切语言：朗读内容跟着展示版本走，先停掉再切
+                tts.stop()
                 setState { copy(viewLang = intent.lang) }
             }
+
+            QuestionDetailIntent.TogglePlayback -> {
+                if (currentState.isTtsBusy) {
+                    tts.stop()
+                } else {
+                    val question = currentState.shown ?: return
+                    val segments = question.toSpeechSegments()
+                    if (segments.isEmpty()) return
+                    tts.speak(segments, settingsStore.load().ttsSpeed)
+                }
+            }
+
+            QuestionDetailIntent.StopPlayback -> tts.stop()
         }
+    }
+
+    override fun onCleared() {
+        tts.shutdown() // 页面销毁释放引擎（停止下载 / 合成 / 发声）
+        super.onCleared()
     }
 }

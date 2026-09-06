@@ -42,6 +42,9 @@ data class ChatSettings(
     // ---- 端侧模型 ----
     /** 已下载/手动指定的本地模型文件绝对路径，空串表示还没有 */
     val onDeviceModelPath: String = "",
+    // ---- TTS 语音播放 ----
+    /** 朗读语速倍率：1.0 = 正常速度 */
+    val ttsSpeed: Float = 1.0f,
 ) {
     companion object {
         val DEFAULT = ChatSettings()

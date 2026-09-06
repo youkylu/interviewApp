@@ -12,6 +12,8 @@ import com.interview.app.data.db.buildDatabase
 import com.interview.app.data.db.getDatabaseBuilder
 import com.interview.app.data.voice.VoiceInput
 import com.interview.app.data.voice.VoiceInputAdapter
+import com.interview.app.data.voice.TtsEngineAdapter
+import com.interview.app.data.voice.TtsPlayer
 import com.interview.app.data.QuestionRepositoryImpl
 import com.interview.app.domain.repository.ChatEngine
 import com.interview.app.domain.repository.ChatRepository
@@ -20,6 +22,7 @@ import com.interview.app.domain.repository.ModelDownloader
 import com.interview.app.domain.repository.OnDeviceModelController
 import com.interview.app.domain.repository.OnDeviceModelInfo
 import com.interview.app.domain.repository.QuestionRepository
+import com.interview.app.domain.repository.TtsEngineFactory
 import com.interview.app.domain.repository.VoiceInputFactory
 import org.koin.core.qualifier.named
 import org.koin.dsl.bind
@@ -49,6 +52,8 @@ val dataModule = module {
     single<OnDeviceModelInfo> { PlatformOnDeviceModelInfo() }
 
     // ---- 语音 ----
-    // 会话级生命周期：UI 用完 destroy，所以给工厂而不是单例
+    // 语音识别：会话级生命周期，UI 用完 destroy，所以给工厂而不是单例
     single<VoiceInputFactory> { VoiceInputFactory { VoiceInputAdapter(VoiceInput()) } }
+    // TTS 播放：页面级生命周期（VM 创建 / onCleared 释放），同样走工厂
+    single<TtsEngineFactory> { TtsEngineFactory { TtsEngineAdapter(TtsPlayer()) } }
 }

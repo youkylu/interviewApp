@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -41,7 +42,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.interview.app.domain.Category
 import com.interview.app.domain.Question
+import com.interview.app.domain.repository.ChatSettingsStore
 import com.interview.app.domain.repository.QuestionRepository
+import com.interview.app.domain.repository.TtsEngineFactory
+import com.interview.app.domain.repository.TtsState
 import com.interview.app.domain.usecase.DeleteQuestionUseCase
 import com.interview.app.domain.usecase.SaveQuestionUseCase
 import org.koin.compose.koinInject
@@ -56,13 +60,16 @@ fun QuestionDetailScreen(
     category: Category,
     onBack: () -> Unit,
 ) {
-    // 依赖从 Koin 解析；VM 生命周期仍由 remember 管（页面级状态机）
+    // 依赖从 Koin 解析；VM 生命周期仍由 remember 管（页面级状态机）。
+    // koinInject 是 @Composable 函数，先在组合作用域解析，再进 remember
     val repo = koinInject<QuestionRepository>()
     val save = koinInject<SaveQuestionUseCase>()
     val delete = koinInject<DeleteQuestionUseCase>()
+    val ttsFactory = koinInject<TtsEngineFactory>()
+    val settingsStore = koinInject<ChatSettingsStore>()
     val s = LocalStrings.current
     val vm = remember(questionId) {
-        QuestionDetailViewModel(repo, save, delete, questionId, category)
+        QuestionDetailViewModel(repo, save, delete, ttsFactory, settingsStore, questionId, category)
     }
     val state by vm.state.collectAsState()
 
@@ -75,6 +82,8 @@ fun QuestionDetailScreen(
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val isNew = state.isNew
+    // 探测一次当前端是否支持 TTS（TtsPlayer 构造是纯对象创建，直到 speak 才做重活）
+    val ttsSupported = remember(ttsFactory) { ttsFactory.create().isSupported }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -94,6 +103,15 @@ fun QuestionDetailScreen(
                     }
                 },
                 actions = {
+                    // TTS 播放/停止（仅查看态显示；桌面/不支持端由 canPlay + isSupported 共同决定）
+                    if (state.canPlay && ttsSupported) {
+                        IconButton(onClick = { vm.dispatch(QuestionDetailIntent.TogglePlayback) }) {
+                            Icon(
+                                if (state.isTtsBusy) AppIcons.Stop else AppIcons.Play,
+                                contentDescription = if (state.isTtsBusy) s.stopPlaying else s.play,
+                            )
+                        }
+                    }
                     if (state.isEditing) {
                         IconButton(onClick = { vm.dispatch(QuestionDetailIntent.Save) }) {
                             Icon(AppIcons.Check, contentDescription = s.save)
@@ -139,6 +157,44 @@ fun QuestionDetailScreen(
                 ViewContent(question = state.shown, modifier = Modifier.fillMaxSize())
             }
         }
+    }
+
+    // TTS 准备中（首次使用要下载语音模型）→ 进度对话框，可取消
+    when (val tts = state.ttsState) {
+        is TtsState.Downloading -> {
+            AlertDialog(
+                onDismissRequest = { vm.dispatch(QuestionDetailIntent.StopPlayback) },
+                title = { Text(s.ttsDownloading((tts.fraction * 100).toInt())) },
+                text = {
+                    if (tts.fraction >= 0f) {
+                        LinearProgressIndicator(
+                            progress = { tts.fraction },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { vm.dispatch(QuestionDetailIntent.StopPlayback) }) {
+                        Text(s.cancel)
+                    }
+                },
+            )
+        }
+        is TtsState.Preparing -> {
+            AlertDialog(
+                onDismissRequest = { vm.dispatch(QuestionDetailIntent.StopPlayback) },
+                title = { Text(s.ttsPreparing) },
+                text = { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) },
+                confirmButton = {
+                    TextButton(onClick = { vm.dispatch(QuestionDetailIntent.StopPlayback) }) {
+                        Text(s.cancel)
+                    }
+                },
+            )
+        }
+        else -> Unit
     }
 
     if (showDeleteConfirm) {

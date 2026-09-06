@@ -51,6 +51,12 @@ object AppIcons {
         "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
     )
 
+    /** 播放（实心三角形，Material play_arrow） */
+    val Play: ImageVector = buildIcon(
+        "Play",
+        "M8 5v14l11-7z",
+    )
+
     /** 添加（+） */
     val Add: ImageVector = buildIcon(
         "Add",
