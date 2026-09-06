@@ -4,7 +4,16 @@
 Compose Multiplatform 四端面试题 App（Windows / macOS / Android / iOS）。
 分类（前端/Android/iOS/鸿蒙）→ 分页+搜索列表 → 详情查看/编辑/保存 → 新增/删除，Room KMP 本地存储。
 
-**当前进度：底部 Tab + AI 对话（远程流式 + 端侧大模型）+ i18n 双语 + 题库修复（至 2026-09-05）全部完成并通过 Android + 桌面 JVM 编译验证**（APK 约 124MB，MediaPipe 4 ABI native 库占大头；题库 390×2，答案修正 61 处）。iOS 仅 Xcode 脚手架 + 占位端侧引擎，未编译。仍不要跑 `./gradlew build`。**
+**当前进度（2026-09-05）：多模块分层架构 + MVI 重构完成并通过 Android + 桌面 JVM 编译验证（commit e477711）**。此前底部 Tab + AI 对话（远程流式 + 端侧大模型）+ i18n 双语 + 题库修复也全部完成（APK debug 192MB，MediaPipe 4 ABI + sherpa-onnx native 库占大头；题库 390×2，答案修正 61 处）。iOS 仅 Xcode 脚手架 + 占位端侧引擎，未编译。仍不要跑 `./gradlew build`。**
+
+## 多模块分层架构 + MVI（2026-09-05 定型，用户要求「一看就是资深架构师写的」）
+- **9 模块分层**：`core:common`（MviViewModel 基类/PlatformContext/DispatcherProvider/Time）→ `core:model`（Question/Category + domain/model/ChatModels·VoiceStatus·DownloadProgress）→ `core:domain`（repository 接口 + useCase）→ `core:data`（Room/Ktor/MediaPipe/llama/语音等全部第三方框架实现）→ `core:ui`（主题/组件/i18n）→ `feature:questions` / `feature:chat`（MVI 页面）→ `shared`（壳：导航+DI 装配）→ androidApp/desktopApp。
+- **依赖铁律**：feature 只准依赖 core:common/model/domain/ui，**禁止依赖 core:data**；core:data 的 build.gradle 注释里写明这条规则。换框架只动 core:data 的 impl + DataModule 绑定。
+- **build-logic included build**：三个约定插件 `interview.kmp.library`（KMP 三端目标+namespace 推导）/ `interview.compose.library` / `interview.feature`（feature 统一依赖）。Precompiled Script Plugin 里用不了类型安全 libs 访问器，要用 `VersionCatalogsExtension`。
+- **MVI**：`MviViewModel<S:UiState,I:UiIntent,E:UiEffect>`（Channel 收意图→handleIntent→setState/sendEffect）；三页面各自 State/Intent/Effect。**setState 用隐式 this 的 `copy(...)`，不要写 `setState { s -> ... }`**（接收者是 S.() -> S，显式参数会编译错）。
+- **用例层**：ResolveQuestionLanguage/SaveQuestion/DeleteQuestion/RestoreQuestionBank/SaveChatToBank，Koin factory 注册在各 feature 的 di/XxxModule.kt。
+- **接口隔离**：domain 定义 ChatEngine/OnDeviceModelController/ModelDownloader/ChatSettingsStore/VoiceInputFactory 等契约；core:data 用适配器（OnDeviceChatEngine/ChatSettingsStoreAdapter/VoiceInputAdapter）包装平台 expect 类。引擎用 Koin `named("remote")` / `named("on_device")` 限定。
+- **本轮踩坑**：①`koinInject` 是 @Composable，**不能放进 remember{} lambda**——先在组合作用域解析依赖，再 remember(sharedVm)；②expect class 要 actual typealias 到抽象类（如 android.content.Context）时，expect/actual 都必须 `abstract class`（默认 final 冲突）；③DataModule 里 data 层与 domain 层 `ChatSettingsStore` 同名冲突 → domain import 加 `as ChatSettingsStoreContract` 别名；④core:data 要读 composeResources 时必须加 `implementation(compose.runtime)` + `compose.components.resources`（compose 编译器插件强制 runtime 在 classpath）；⑤`packageOfResClass` 只填**包名**，类名固定为 Res（填全限定名会把 Res 当成包段）。
 
 ## AI 对话架构（2026-09-05 定型）
 - App.kt：Scaffold + NavigationBar 三 Tab（题库/AI 对话/设置），单 NavHost 五路由；底栏只在根页显示（destination.route 与 object 路由 qualifiedName 比对）；Tab 切换 saveState/restoreState。ChatViewModel 在根部 remember 并共享两页——**remember 里必须先 AppContainer.init()**（组合早于 LaunchedEffect）。
@@ -22,7 +31,7 @@ Compose Multiplatform 四端面试题 App（Windows / macOS / Android / iOS）�
 
 ## 已定型的技术选型（勿再反复讨论）
 - 数据库 **Room KMP 3.0.2（包名 `androidx.room3`）**。2026-09-02 从 2.8.4 迁移上来，纯机械替换（import 前缀 + 版本 + KSP 处理器 + Gradle 插件），四端编译已验证通过。Room 3.0 是 KMP 优先大重写（协程优先/去 SupportSQLite/新增 JS·WasmJS）；2.8.4 同样能跨四端，迁移主要是面向生态未来。不用 SQLDelight。
-- 模块结构 **shared + androidApp + desktopApp + iosApp**（用户明确要求 Android 独立成模块，便于单独调试；不要退回单模块 composeApp）
+- 模块结构 **9 模块分层（core×5 + feature×2 + shared 壳 + androidApp/desktopApp/iosApp）**，2026-09-05 起废弃单 shared 大模块（用户先要求 Android 独立、后要求多模块分层，勿回退）
 - 分页用 SQL `LIMIT/OFFSET` + `COUNT(*)`；搜索用 `LIKE`，**不做 FTS**
 - 题库种子放 `composeResources/files/seed_questions.json`，首启动导入（不硬编码进 Kotlin，避免 64KB 方法体上限）
 - 导航用 CMP 版 navigation-compose + `@Serializable` 类型安全路由；状态用 ViewModel + StateFlow

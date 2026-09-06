@@ -1,5 +1,7 @@
 package com.interview.app.core.platform
 
+import kotlin.concurrent.Volatile
+
 /**
  * 平台上文句柄：Android=Application Context，桌面 JVM / iOS = 无实际意义的占位类型。
  * common 代码永远不 import 平台类，需要平台能力时通过 [AppContextHolder] 拿这个句柄，
