@@ -22,6 +22,14 @@ Compose Multiplatform 四端面试题 App（Windows / macOS / Android / iOS）�
 - 数据：DB v4 加 chat_messages（**MIGRATION_3_4 必须显式 CREATE TABLE，Room 手动迁移不自动建新表**——空迁移会启动即崩 "Migration didn't properly handle"，2026-09-05 实测踩坑）；ChatSettings JSON 存三端偏好；ModelDownloader（kotlinx-io：SystemFileSystem 顶层属性/write(ByteArray,Int,Int)/readByteArray 扩展）.part 临时文件+原子改名。
 - 流式渲染：draft 用独立 `ChatUiState.draft` 字段，完成才落库——**不能往消息列表 append 增量**（会产生重复行）。
 
+## TTS 语音朗读（2026-09-06 定型）
+- 详情页顶栏播放按钮整题连播（标题→概要→题目→答案），朗读当前展示语言版本，进编辑模式自动停。
+- 分层照搬 STT：domain `TtsEngine`/`TtsState`/`TtsEngineFactory` → data `expect class TtsPlayer` + `TtsEngineAdapter`（回调转 StateFlow）→ DataModule `single<TtsEngineFactory>`；feature VM 页面级 create / onCleared shutdown。
+- **Android**：sherpa-onnx `OfflineTts`（1.13.5 jar 已有）。API 实测签名：构造 `OfflineTts(null, config)`（文件系统加载不用 assets）；`generateWithCallback(text, sid, speed) { chunk: FloatArray -> Int }` 返回 **1 继续 / 0 中止**；`OfflineTtsVitsModelConfig(model, lexicon, tokens, dataDir, dictDir, ...)`。模型 **vits-melo-tts-zh_en 167MB**（GitHub release `tts-models` tag，直连实测可达），tar 内含 `dict/` 子目录，解包必须保留相对路径（与 STT 只抽文件名的模式不同）。播放：AudioTrack MODE_STREAM PCM16 边合成边写。ABI 约束与 STT 相同（arm64-v8a/x86_64）。
+- **桌面**：macOS `say -r <速率> -f <临时文件>` / Windows PowerShell System.Speech 读 UTF-8 临时文件。**坑：PowerShell 的 `$` 在 Kotlin 字符串必须写 `${'$'}`**，直接 `$(...)` 是语法错误。
+- 朗读文本清洗：`Question.toSpeechSegments()`（feature/questions/ui/detail/SpeechText.kt）剔除围栏代码块/表格/图片 URL，保留列表符号与行内文字。
+- `ChatSettings.ttsSpeed`（默认 1.0f）语速；下载/准备进度对话框可取消；`TtsState.Downloading.fraction` 取进度。
+
 ## i18n 双语架构（2026-09-04 定型）
 - UI 文案：`i18n/AppStrings.kt` 类型安全双语文案类（漏翻编译期报错）+ `LocalStrings`/`LocalLanguage` CompositionLocal + `ProvideStrings`；`AppLanguage` = SYSTEM/ZH/EN；`LanguageStore` expect/actual 持久化（SharedPreferences/Preferences/NSUserDefaults）。
 - 题库双语：行级 `lang` 字段（''=通用自建题两端可见/zh/en）；DAO 查询按 lang 过滤 + lang='' 兜底；列表 VM 以 `remember(category, language)` 重建。

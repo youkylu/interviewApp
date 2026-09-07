@@ -23,3 +23,5 @@ actual class TtsPlayer actual constructor() {
 
     actual fun shutdown() = Unit
 }
+
+actual val isTtsSupported: Boolean = false

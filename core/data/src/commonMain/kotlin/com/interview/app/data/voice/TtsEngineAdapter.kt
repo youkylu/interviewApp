@@ -1,6 +1,7 @@
 package com.interview.app.data.voice
 
 import com.interview.app.domain.repository.TtsEngine
+import com.interview.app.domain.repository.TtsEngineFactory
 import com.interview.app.domain.repository.TtsState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,4 +41,17 @@ class TtsEngineAdapter(
         impl.shutdown()
         mutableState.value = TtsState.Idle
     }
+}
+
+/**
+ * [TtsEngineFactory] 的平台实现：每次 [create] 产出一个新的引擎实例
+ * （调用方负责 shutdown），而工厂自身无状态、全局一份即可。
+ *
+ * [isSupported] 直接委托给平台层常量 [isTtsSupported]，不创建任何实例。
+ */
+class TtsEngineFactoryImpl : TtsEngineFactory {
+
+    override val isSupported: Boolean get() = isTtsSupported
+
+    override fun create(): TtsEngine = TtsEngineAdapter(TtsPlayer())
 }

@@ -23,3 +23,14 @@ expect class TtsPlayer() {
     /** 释放底层资源；释放后不可再用 */
     fun shutdown()
 }
+
+/**
+ * 当前端是否支持语音播放——**不创建引擎实例**即可查询。
+ *
+ * 用途：UI 要在决定是否显示播放按钮前知道当前端能不能播。若为此去
+ * `create()` 一个引擎再读 `isSupported`，那个实例就没人负责 `shutdown()` 了（泄漏）。
+ *
+ * 写成顶层 expect 属性而不是 [TtsPlayer] 的 companion object：
+ * KMP 的 expect class 嵌套声明支持不完整，顶层 expect 是稳定写法。
+ */
+expect val isTtsSupported: Boolean

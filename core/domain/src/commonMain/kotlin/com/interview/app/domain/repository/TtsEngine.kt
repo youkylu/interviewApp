@@ -64,8 +64,17 @@ interface TtsEngine {
 }
 
 /**
- * TTS 引擎工厂：feature 只依赖这个函数类型，不感知任何平台实现。
+ * TTS 引擎工厂：feature 只依赖这个契约，不感知任何平台实现。
+ *
+ * **为什么不是 `fun interface`**：工厂除 `create()` 外还要能回答「当前端支不支持」，
+ * 且这个回答必须在**不创建引擎实例**的前提下给出——否则 UI 为了判断要不要显示
+ * 播放按钮而 `create()` 出来的实例，就没有人负责 `shutdown()` 了。
  */
-fun interface TtsEngineFactory {
+interface TtsEngineFactory {
+
+    /** 当前端是否支持语音播放（纯查询，无副作用、不分配资源） */
+    val isSupported: Boolean
+
+    /** 创建一个页面级引擎实例；调用方负责在页面销毁时 [TtsEngine.shutdown] */
     fun create(): TtsEngine
 }

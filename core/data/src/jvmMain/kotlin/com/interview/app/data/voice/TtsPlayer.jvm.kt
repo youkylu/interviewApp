@@ -14,16 +14,21 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * 无逐块音频回调，状态按「段」粒度上报（Speaking[i] → 下一段）。
  */
+private val osName: String = System.getProperty("os.name", "").lowercase()
+
+/** 桌面端靠系统命令行发声：macOS 有 say，Windows 有 SAPI；Linux 一律不支持 */
+private val isMacOs: Boolean = osName.contains("mac")
+private val isWindowsOs: Boolean = osName.contains("win")
+
+actual val isTtsSupported: Boolean get() = isMacOs || isWindowsOs
+
 actual class TtsPlayer actual constructor() {
 
     private val active = AtomicBoolean(false)
     private var worker: Thread? = null
     private var process: Process? = null
 
-    private val isMac: Boolean = osName.contains("mac")
-    private val isWindows: Boolean = osName.contains("win")
-
-    actual val isSupported: Boolean get() = isMac || isWindows
+    actual val isSupported: Boolean get() = isTtsSupported
 
     actual fun speak(
         segments: List<String>,
@@ -73,7 +78,7 @@ actual class TtsPlayer actual constructor() {
             deleteOnExit()
             writeText(text, Charsets.UTF_8)
         }
-        return if (isMac) {
+        return if (isMacOs) {
             // say 默认语速约 175 wpm
             val rate = (BASE_RATE_MAC * speed).toInt().coerceIn(80, 400)
             ProcessBuilder("say", "-r", rate.toString(), "-f", tmp.path).start()
@@ -93,7 +98,6 @@ actual class TtsPlayer actual constructor() {
     }
 
     private companion object {
-        private val osName: String = System.getProperty("os.name", "").lowercase()
         private const val BASE_RATE_MAC = 175
         private const val RATE_UNIT_WIN = 5f
     }

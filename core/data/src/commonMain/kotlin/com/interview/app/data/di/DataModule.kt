@@ -12,8 +12,7 @@ import com.interview.app.data.db.buildDatabase
 import com.interview.app.data.db.getDatabaseBuilder
 import com.interview.app.data.voice.VoiceInput
 import com.interview.app.data.voice.VoiceInputAdapter
-import com.interview.app.data.voice.TtsEngineAdapter
-import com.interview.app.data.voice.TtsPlayer
+import com.interview.app.data.voice.TtsEngineFactoryImpl
 import com.interview.app.data.QuestionRepositoryImpl
 import com.interview.app.domain.repository.ChatEngine
 import com.interview.app.domain.repository.ChatRepository
@@ -52,8 +51,14 @@ val dataModule = module {
     single<OnDeviceModelInfo> { PlatformOnDeviceModelInfo() }
 
     // ---- 语音 ----
-    // 语音识别：会话级生命周期，UI 用完 destroy，所以给工厂而不是单例
+    // 这里两个都是「工厂单例」，不是「产品单例」——注意 single 修饰的是工厂对象本身：
+    //   · 工厂无状态（只持有一个构造 lambda），全局一份就够，每次注入新建毫无意义；
+    //   · 真正的引擎实例由 create() 每次新建，生命周期归调用方（会话 / 页面），
+    //     用完必须 destroy() / shutdown() 释放 native 引擎与 AudioTrack。
+    // 若把产品直接注册成 single（single<VoiceInputEngine> / single<TtsEngine>），
+    // native 模型会常驻内存、AudioTrack 被独占，且跨页面状态互相串台——那是错的。
+    // 语音识别：会话级生命周期，UI 用完 destroy
     single<VoiceInputFactory> { VoiceInputFactory { VoiceInputAdapter(VoiceInput()) } }
-    // TTS 播放：页面级生命周期（VM 创建 / onCleared 释放），同样走工厂
-    single<TtsEngineFactory> { TtsEngineFactory { TtsEngineAdapter(TtsPlayer()) } }
+    // TTS 播放：页面级生命周期（VM 创建 / onCleared 释放）
+    single<TtsEngineFactory> { TtsEngineFactoryImpl() }
 }

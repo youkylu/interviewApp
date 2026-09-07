@@ -82,8 +82,9 @@ fun QuestionDetailScreen(
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val isNew = state.isNew
-    // 探测一次当前端是否支持 TTS（TtsPlayer 构造是纯对象创建，直到 speak 才做重活）
-    val ttsSupported = remember(ttsFactory) { ttsFactory.create().isSupported }
+    // 当前端是否支持 TTS：走工厂的纯查询，不创建引擎实例
+    // （曾写成 create().isSupported，那个实例没人 shutdown，等于泄漏一个引擎）
+    val ttsSupported = remember(ttsFactory) { ttsFactory.isSupported }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

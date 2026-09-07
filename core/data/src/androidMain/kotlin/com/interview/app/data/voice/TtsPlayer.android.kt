@@ -36,6 +36,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * 全部重活在工作线程做；onState 回调也来自工作线程（消费方用 StateFlow 兜底）。
  */
+/**
+ * 与 STT 的 sherpa 兜底同一条 ABI 约束：native 库只编了 arm64-v8a / x86_64。
+ * 提为顶层，供实例属性与 [isTtsSupported] 共用（两者判断必须一致）。
+ */
+private val ttsAbiSupported: Boolean =
+    Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" }
+
+actual val isTtsSupported: Boolean get() = ttsAbiSupported
+
 actual class TtsPlayer actual constructor() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -45,9 +54,7 @@ actual class TtsPlayer actual constructor() {
     private var tts: OfflineTts? = null
     private var audioTrack: AudioTrack? = null
 
-    actual val isSupported: Boolean
-        // 与 STT 的 sherpa 兜底同一条 ABI 约束：native 库只编了 arm64-v8a / x86_64
-        get() = Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" }
+    actual val isSupported: Boolean get() = ttsAbiSupported
 
     actual fun speak(
         segments: List<String>,
