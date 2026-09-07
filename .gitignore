@@ -17,3 +17,6 @@ iosApp/iosApp.xcodeproj/project.xcworkspace/
 # Desktop build outputs
 desktopApp/build/
 *.jar
+# 例外：sherpa-onnx 的 Java 绑定是源码依赖（232KB），不入库的话
+# 换机器 clone 后 androidMain 直接编译不过（native .so 仍走 jniLibs 手动放置）
+!core/data/libs/sherpa-onnx-1.13.5.jar

@@ -42,8 +42,9 @@ kotlin {
             // jar 来自官方 JitPack AAR v1.13.5 的 classes.jar；libsherpa-onnx-jni.so 等
             // native 库在 androidApp/src/main/jniLibs/
             // 路径必须写全（$projectDir）：files() 的相对路径以「子项目目录」为基准，
-            // IDE 建模时基准可能不同，导致 jar 不被索引（import com.k2fsa... 爆红）
-            implementation(files("$projectDir/src/androidMain/libs/sherpa-onnx-1.13.5.jar"))
+            // IDE 建模时基准可能不同，导致 jar 不被索引（import com.k2fsa... 爆红）。
+            // jar 放模块根 libs/（不在 src/ 源码树里），IDE 与 Gradle 都更容易识别
+            implementation(files("$projectDir/libs/sherpa-onnx-1.13.5.jar"))
             // 纯 Java 的 tar.bz2 解包（离线语音模型压缩包）
             implementation(libs.commons.compress)
         }
