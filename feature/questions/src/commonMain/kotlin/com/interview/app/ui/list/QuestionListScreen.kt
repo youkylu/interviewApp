@@ -31,6 +31,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlin.reflect.KClass
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -58,11 +63,25 @@ fun QuestionListScreen(
 ) {
     val s = LocalStrings.current
     val language = LocalLanguage.current
-    // 语言变化时重建 VM，列表数据随语言切换（仓库从 Koin 取，VM 生命周期仍由 remember 管）
     val repo = koinInject<QuestionRepository>()
-    val vm = remember(category, language) {
-        QuestionListViewModel(repo, category, language)
-    }
+    // VM 必须挂在「返回栈条目」上而不是 remember：
+    // 进入详情时列表页组合会被销毁，remember 的值随之丢失 → 返回后 items 只剩第一页、
+    // 滚动位置也恢复不了。viewModel() 的作用域是 NavBackStackEntry，详情页压栈期间
+    // 条目仍在返回栈里，VM 与其积累的分页数据就都还在（回到首页 pop 掉时才真正释放）。
+    // key 带上语言：切换语言要换一份数据，但条目本身不重建
+    val vm: QuestionListViewModel = viewModel(
+        key = "list_${category.id}_${language.code}",
+        // factory 的 remember key 必须覆盖它捕获的全部入参：否则切换语言时
+        // key 变了、拿到的却还是缓存里捕获了旧 language 的 factory
+        factory = remember(repo, category, language) {
+            object : ViewModelProvider.Factory {
+                override fun <T : ViewModel> create(modelClass: KClass<T>, extras: CreationExtras): T {
+                    @Suppress("UNCHECKED_CAST")
+                    return QuestionListViewModel(repo, category, language) as T
+                }
+            }
+        },
+    )
     // MVI：单一状态源
     val state by vm.state.collectAsState()
     val questions = state.items
@@ -82,6 +101,10 @@ fun QuestionListScreen(
     LaunchedEffect(shouldLoadMore, questions.size, endReached) {
         if (shouldLoadMore) vm.dispatch(QuestionListIntent.LoadMore)
     }
+
+    // 从详情页返回时组合会重建、但 VM 还在 → 原地刷新已加载的数据
+    // （详情页可能改了标题 / 删了条目）。首屏 offset=0，VM 内部直接跳过
+    LaunchedEffect(vm) { vm.dispatch(QuestionListIntent.Refresh) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

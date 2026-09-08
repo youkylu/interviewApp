@@ -36,6 +36,13 @@ sealed interface QuestionListIntent : UiIntent {
 
     /** 滚动加载下一页 */
     data object LoadMore : QuestionListIntent
+
+    /**
+     * 原地刷新已加载的页（保持滚动位置）。
+     * 从详情页返回时派发：详情页可能改了标题 / 删了条目，列表要跟上，
+     * 但不能像 [reload] 那样清空 items（那会让滚动位置丢失）。
+     */
+    data object Refresh : QuestionListIntent
 }
 
 /**
@@ -74,6 +81,7 @@ class QuestionListViewModel(
         when (intent) {
             is QuestionListIntent.SetKeyword -> setKeyword(intent.text)
             QuestionListIntent.LoadMore -> loadMore()
+            QuestionListIntent.Refresh -> refresh()
         }
     }
 
@@ -108,6 +116,28 @@ class QuestionListViewModel(
                     items = items + chunk,
                     isLoading = false,
                     endReached = chunk.size < pageSize,
+                )
+            }
+        }
+    }
+
+    /**
+     * 重新拉取「已加载的那部分」数据并整体替换——条目数不变则 LazyColumn 的
+     * 滚动位置不受影响。请求条数取已加载条数 [offset]，所以返回值比它少即代表到底。
+     */
+    private fun refresh() {
+        val loaded = offset
+        if (loaded == 0 || currentState.isLoading) return // 首屏还没数据 / 正在加载，交给 reload、loadMore
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val chunk = repo.observeChunk(category, currentState.keywordInput, lang, loaded, 0)
+                .first()
+            offset = chunk.size
+            setState {
+                copy(
+                    items = chunk,
+                    isLoading = false,
+                    endReached = chunk.size < loaded,
                 )
             }
         }
