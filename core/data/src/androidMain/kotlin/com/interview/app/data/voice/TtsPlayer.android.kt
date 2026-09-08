@@ -13,8 +13,8 @@ import com.interview.app.data.chat.HttpModelDownloader
 import com.interview.app.domain.repository.TtsState
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
@@ -26,10 +26,12 @@ import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Android actual：sherpa-onnx 离线 TTS（vits-melo-tts-zh_en 中英混合模型）。
+ * Android actual：sherpa-onnx 离线 TTS（kokoro-multi-lang-v1_0 中英混合模型）。
  *
  * - 模型缺省时自动下载 tar.bz2 并解包（与 STT 的 [VoiceInput] 同一套路：
  *   HttpModelDownloader 下载 + commons-compress 解包，进度经 [TtsState.Downloading] 上报）；
+ * - 英文不靠整词词典，走 espeak-ng 音素引擎，任意英文词都能正常发音
+ *   （曾用 vits-melo-tts-zh_en：词典外英文一律逐字母拼读，技术题库没法听）；
  * - 合成用 `OfflineTts.generateWithCallback`：回调逐块产出 PCM 浮点样本，
  *   直接写入 AudioTrack 边合成边播（长段落无需等整段合成完）；
  * - 段队列逐段朗读，[stop] 置位 active 后回调返回 0 使合成提前中止。
@@ -75,17 +77,23 @@ actual class TtsPlayer actual constructor() {
                     null,
                     OfflineTtsConfig(
                         model = OfflineTtsModelConfig(
-                            vits = OfflineTtsVitsModelConfig(
+                            kokoro = OfflineTtsKokoroModelConfig(
                                 model = File(modelDir, MODEL_FILE).absolutePath,
-                                lexicon = File(modelDir, LEXICON_FILE).absolutePath,
+                                voices = File(modelDir, VOICES_FILE).absolutePath,
                                 tokens = File(modelDir, TOKENS_FILE).absolutePath,
-                                dataDir = "",
+                                // espeak-ng 音素数据：英文不再依赖整词词典，任意词都能发音
+                                dataDir = File(modelDir, ESPEAK_DATA_DIR).absolutePath,
+                                // 中文 jieba 词典
                                 dictDir = File(modelDir, DICT_DIR).absolutePath,
+                                // 多语言版是三个分语言词典，官方约定逗号分隔传一个字段
+                                lexicon = LEXICON_FILES.joinToString(",") { File(modelDir, it).absolutePath },
                             ),
                             numThreads = 2,
                             debug = false,
                             provider = "cpu",
                         ),
+                        // 数字/日期归一化规则（"2015年4月" 这类整体转换，不逐字念）
+                        ruleFsts = RULE_FSTS.joinToString(",") { File(modelDir, it).absolutePath },
                     ),
                 ).also { tts = it }
 
@@ -252,6 +260,9 @@ actual class TtsPlayer actual constructor() {
             if (!active.get()) return null
 
             onState(TtsState.Preparing)
+            // 换模型时旧目录会残留同名/不同名的旧文件（如 melo 版的 lexicon.txt），
+            // 先整目录清掉再解包，保证目录内容只属于当前模型
+            dir.deleteRecursively()
             extractTarBz2(tar, dir)
             if (!isModelReady(dir)) {
                 // 必须显式报错：静默返回 null 只会让进度框「消失」，
@@ -266,7 +277,7 @@ actual class TtsPlayer actual constructor() {
             onState(TtsState.Error("TTS 模型下载失败，请检查网络后重试"))
             return null
         } finally {
-            tar.delete() // 无论成败都删压缩包（167MB，不留垃圾）
+            tar.delete() // 无论成败都删压缩包（几百 MB，不留垃圾）
         }
     }
 
@@ -293,15 +304,18 @@ actual class TtsPlayer actual constructor() {
 
     private fun isModelReady(dir: File): Boolean =
         File(dir, MODEL_FILE).isFile &&
-            File(dir, LEXICON_FILE).isFile &&
+            File(dir, VOICES_FILE).isFile &&
             File(dir, TOKENS_FILE).isFile &&
-            File(dir, DICT_DIR).isDirectory
+            File(dir, DICT_DIR).isDirectory &&
+            File(dir, ESPEAK_DATA_DIR).isDirectory &&
+            LEXICON_FILES.all { File(dir, it).isFile }
 
     companion object {
         private const val MODEL_FILE = "model.onnx"
-        private const val LEXICON_FILE = "lexicon.txt"
+        private const val VOICES_FILE = "voices.bin"
         private const val TOKENS_FILE = "tokens.txt"
         private const val DICT_DIR = "dict"
+        private const val ESPEAK_DATA_DIR = "espeak-ng-data"
 
         /** 段与段之间的静音留白（毫秒） */
         private const val SEGMENT_GAP_MS = 260
@@ -309,13 +323,21 @@ actual class TtsPlayer actual constructor() {
         /** 收尾排空的兜底超时余量（毫秒）：按剩余音频时长算完再加这些 */
         private const val DRAIN_SLACK_MS = 2000L
 
+        /** kokoro 多语言版的分语言词典（官方约定逗号分隔放进一个 lexicon 字段） */
+        private val LEXICON_FILES = listOf("lexicon-zh.txt", "lexicon-us-en.txt", "lexicon-gb-en.txt")
+
+        /** 数字/日期归一化规则：让 "2015年4月" 整体转换，不逐字念 */
+        private val RULE_FSTS = listOf("date-zh.fst", "number-zh.fst", "phone-zh.fst")
+
         /**
-         * vits-melo-tts-zh_en：中英混合离线 TTS（167MB tar.bz2）。
-         * 来源：k2-fsa 官方 release（本机直连可达，2026-09-06 实测 200）。
-         * 模型包含 dict/ 子目录（jieba 词典），解包必须保留相对路径。
+         * kokoro-multi-lang-v1_0：中英混合离线 TTS（tar.bz2 约 370MB）。
+         * 来源：k2-fsa 官方 release（本机直连可达）。相比旧的 vits-melo-tts-zh_en
+         * 体积翻倍，但英文走 espeak-ng 音素引擎、任意词都能发音——melo 版
+         * 词典外英文一律逐字母拼读，技术题库没法听（2026-09-08 实测确认）。
+         * 模型含 dict/ 与 espeak-ng-data/ 子目录，解包必须保留相对路径。
          */
         private const val MODEL_TAR_URL =
-            "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-melo-tts-zh_en.tar.bz2"
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"
     }
 }
 

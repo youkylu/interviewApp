@@ -14,7 +14,8 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - **Android 死循环（2026-09-08 实测）**：原收尾 `t.stop(); while (t.playbackHeadPosition < totalFramesWritten)` → stop 冻结 head（永远落后于已写入帧数），循环永不退出 → **只念第一段、按钮卡死**。修法：先 `drainTrack`（等缓冲排空，带 deadline 兜底）再 `releaseTrack`；整轮共用一个 AudioTrack；段间 260ms 静音；`writePcm` 只累计实际写入。
 - **⚠️ JNI 回调必须用具名类（8d7317f）**：sherpa `generateWithCallback` native 用 `GetMethodID("invoke","([F)Ljava/lang/Integer;")`（要**装箱 Integer**）。Kotlin lambda 只生成 `int invoke(float[])`，对不上 → NoSuchMethodError → Runtime abort。解法：具名类 `: Function1<FloatArray, Int?>`（**返回可空**才生成 Integer 描述符），调用点 `as Function1<FloatArray, Int>`。**任何 JNI 回调都要 javap/dexdump 核对描述符**。
 - **状态机**：播放结束、停止都回 `Idle`（adapter 无条件设），不再有 `Stopped` 终态。`throttleDownloading(200ms)` 收敛下载。
-- sherpa `com.k2fsa:sherpa-onnx-android:1.13.5`（仓库内 libs-repo）。模型 vits-melo-tts-zh_en 167MB（tar 含 `dict/`，解包保留相对路径）。ABI 约束 arm64-v8a/x86_64。
+- **Android 模型 = kokoro-multi-lang-v1_0（tar ~334MB，2026-09-08 从 vits-melo 换来）**：melo 英文靠 lexicon.txt 整词查词典（19.5万条），题库 2625 个词 OOV → 引擎回退逐字母拼读；kokoro 走 espeak-ng-data 音素引擎，任意英文可读。配置：`OfflineTtsKokoroModelConfig(model, voices.bin, tokens, dataDir=espeak-ng-data, dictDir=dict, lexicon=三个分语言词典逗号拼接)` + `OfflineTtsConfig(ruleFsts=date/number/phone-zh.fst)`；换模型先 `deleteRecursively` 旧目录再解包。sherpa `com.k2fsa:sherpa-onnx-android:1.13.5`（仓库内 libs-repo）。ABI 约束 arm64-v8a/x86_64。
+- **SpeechText 拆驼峰**：`splitIdentifiers` 把 "onCreate"→"on create"、"Android12"→"android 12"，全大写缩写（API/KMP）不动。
 - 桌面：macOS `say -r` / Windows PowerShell System.Speech（读 UTF-8 临时文件）。**PowerShell 的 `$` 在 Kotlin 字符串要写 `${'$'}`**。
 
 ## 页面级 VM 生命周期
