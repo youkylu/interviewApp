@@ -39,12 +39,11 @@ kotlin {
             // MediaPipe LLM Inference：Android 端侧大模型推理
             implementation(libs.mediapipe.tasks.genai)
             // sherpa-onnx：语音转文字兜底 + 离线 TTS 合成。
-            // jar 来自官方 JitPack AAR v1.13.5 的 classes.jar；libsherpa-onnx-jni.so 等
-            // native 库在 androidApp/src/main/jniLibs/
-            // 路径必须写全（$projectDir）：files() 的相对路径以「子项目目录」为基准，
-            // IDE 建模时基准可能不同，导致 jar 不被索引（import com.k2fsa... 爆红）。
-            // jar 放模块根 libs/（不在 src/ 源码树里），IDE 与 Gradle 都更容易识别
-            implementation(files("$projectDir/libs/sherpa-onnx-1.13.5.jar"))
+            // jar-only 坐标（仓库内 Maven 模块，见 settings.gradle.kts 的 libs-repo）；
+            // libsherpa-onnx-jni.so 等 native 库在 androidApp/src/main/jniLibs/。
+            // 不用 files() 直接引 jar：KMP 源集里的 files() 依赖 IDE 索引不稳定
+            //（import 爆红），坐标依赖与 MediaPipe 走同一管道，IDE 必然识别
+            implementation("com.k2fsa:sherpa-onnx-android:1.13.5")
             // 纯 Java 的 tar.bz2 解包（离线语音模型压缩包）
             implementation(libs.commons.compress)
         }

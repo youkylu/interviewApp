@@ -15,6 +15,13 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
+        // sherpa-onnx 的 Android jar-only 绑定（JNI 类，无 native 库）：官方没有
+        // Maven Central 坐标，JitPack 只有带全 ABI 的 AAR，所以以仓库内 Maven
+        // 模块形式提供，依赖走坐标解析（IDE 索引与 MediaPipe 等外部依赖一致）
+        maven {
+            url = uri(file("core/data/libs-repo"))
+            content { includeGroup("com.k2fsa") }
+        }
         google {
             mavenContent {
                 includeGroupAndSubgroups("androidx")

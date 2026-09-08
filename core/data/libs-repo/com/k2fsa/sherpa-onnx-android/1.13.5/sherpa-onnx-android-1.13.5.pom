@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.k2fsa</groupId>
+    <artifactId>sherpa-onnx-android</artifactId>
+    <version>1.13.5</version>
+    <packaging>jar</packaging>
+    <name>sherpa-onnx Android Java bindings</name>
+    <description>Classes extracted from the official sherpa-onnx AAR v1.13.5 (JNI bindings only; native .so libraries are maintained separately in androidApp/src/main/jniLibs). Packaged as an in-repo Maven module because sherpa-onnx publishes no Android jar-only artifact to Maven Central.</description>
+</project>
