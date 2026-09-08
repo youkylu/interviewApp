@@ -96,12 +96,16 @@ actual class TtsPlayer actual constructor() {
                     onState(TtsState.Speaking(index))
 
                     track = createTrack(sampleRate).also { audioTrack = it }
-                    // callback 返回 1 继续 / 0 中止；样本块直接推进 AudioTrack
-                    engine.generateWithCallback(text, 0, speed) { chunk ->
-                        if (!active.get()) return@generateWithCallback 0
-                        track?.writePcm(chunk)
-                        1
-                    }
+                    // 回调必须走 PcmChunkSink 具名类，不能直接写 lambda：
+                    // native 用 JNI GetMethodID 按 "invoke([F)Ljava/lang/Integer;" 查找，
+                    // Kotlin lambda 只有 int invoke(float[]) + Object invoke(Object)，
+                    // 对不上会抛 NoSuchMethodError 且不清除异常 → 进程直接 abort
+                    @Suppress("UNCHECKED_CAST")
+                    val sink = PcmChunkSink(
+                        isActive = { active.get() },
+                        onChunk = { chunk -> track?.writePcm(chunk) },
+                    ) as Function1<FloatArray, Int>
+                    engine.generateWithCallback(text, 0, speed, sink)
                     // 收尾：把缓冲里剩余音频播完再进下一段
                     track?.let { t ->
                         t.stop()
@@ -267,5 +271,30 @@ actual class TtsPlayer actual constructor() {
          */
         private const val MODEL_TAR_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-melo-tts-zh_en.tar.bz2"
+    }
+}
+
+/**
+ * sherpa-onnx 离线合成的 PCM 块回调。
+ *
+ * **为什么必须是具名类、且返回类型写成可空的 `Int?`**：
+ * native 层是直接用 JNI 反射这个对象的方法：
+ * `GetMethodID(objClass, "invoke", "([F)Ljava/lang/Integer;")` —— 要的是**装箱** Integer 返回。
+ * 而 Kotlin 里写 `{ chunk: FloatArray -> 1 }`，编译器生成的是
+ * `int invoke(float[])`（原始类型）+ `Object invoke(Object)` 桥接，两个都对不上，
+ * ART 抛 NoSuchMethodError 后 native 没清异常继续调 NewFloatArray → JNI 检查失败 → 进程 abort。
+ * 返回类型声明为 `Int?` 后，编译器生成的特化方法描述符正是 `([F)Ljava/lang/Integer;`。
+ *
+ * 语义（sherpa 约定）：返回 1 继续合成，返回 0 提前中止。
+ */
+private class PcmChunkSink(
+    private val isActive: () -> Boolean,
+    private val onChunk: (FloatArray) -> Unit,
+) : Function1<FloatArray, Int?> {
+
+    override fun invoke(samples: FloatArray): Int? {
+        if (!isActive()) return 0
+        onChunk(samples)
+        return 1
     }
 }
