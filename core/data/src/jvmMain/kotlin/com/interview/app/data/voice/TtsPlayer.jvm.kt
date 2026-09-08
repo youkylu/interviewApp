@@ -51,7 +51,9 @@ actual class TtsPlayer actual constructor() {
                         return@Thread
                     }
                 }
-                if (active.get()) onState(TtsState.Stopped)
+                // 播完复位成 Idle：UI 的「忙碌」判定只看 Speaking/Preparing/Downloading，
+                // 停在这里不动的话按钮会一直挂在停止态
+                onState(TtsState.Idle)
             } catch (e: InterruptedException) {
                 onState(TtsState.Idle)
             } catch (e: Throwable) {

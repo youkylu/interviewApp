@@ -34,6 +34,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlin.reflect.KClass
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,17 +69,30 @@ fun QuestionDetailScreen(
     category: Category,
     onBack: () -> Unit,
 ) {
-    // 依赖从 Koin 解析；VM 生命周期仍由 remember 管（页面级状态机）。
-    // koinInject 是 @Composable 函数，先在组合作用域解析，再进 remember
+    // 依赖从 Koin 解析；koinInject 是 @Composable 函数，先在组合作用域解析
     val repo = koinInject<QuestionRepository>()
     val save = koinInject<SaveQuestionUseCase>()
     val delete = koinInject<DeleteQuestionUseCase>()
     val ttsFactory = koinInject<TtsEngineFactory>()
     val settingsStore = koinInject<ChatSettingsStore>()
     val s = LocalStrings.current
-    val vm = remember(questionId) {
-        QuestionDetailViewModel(repo, save, delete, ttsFactory, settingsStore, questionId, category)
-    }
+    // VM 挂在返回栈条目上（和列表页同一套做法）：页面 pop 时 ViewModelStore 清空、
+    // onCleared 才被调用，TTS 引擎因此能在离开页面时 shutdown。
+    // 若用 remember 创建，ViewModel.onCleared 永远不会触发，朗读会一直念到完，
+    // 引擎也随条目泄漏。key 带 questionId：同一条目内旋转/重组复用同一份草稿。
+    val vm: QuestionDetailViewModel = viewModel(
+        key = "detail_$questionId",
+        factory = remember(repo, save, delete, ttsFactory, settingsStore, questionId, category) {
+            object : ViewModelProvider.Factory {
+                override fun <T : ViewModel> create(modelClass: KClass<T>, extras: CreationExtras): T {
+                    @Suppress("UNCHECKED_CAST")
+                    return QuestionDetailViewModel(
+                        repo, save, delete, ttsFactory, settingsStore, questionId, category,
+                    ) as T
+                }
+            }
+        },
+    )
     val state by vm.state.collectAsState()
 
     // 删除成功 → 返回上一页（一次性副作用）

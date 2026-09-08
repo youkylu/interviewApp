@@ -65,7 +65,6 @@ actual class TtsPlayer actual constructor() {
         if (segments.isEmpty()) return
         active.set(true)
         worker = Thread {
-            var track: AudioTrack? = null
             try {
                 AppContextHolder.require() // fail-fast：上下文未初始化立刻抛
                 val modelDir = ensureModelFiles(onState) ?: return@Thread // 失败已在内部上报
@@ -91,41 +90,43 @@ actual class TtsPlayer actual constructor() {
                 ).also { tts = it }
 
                 val sampleRate = engine.sampleRate()
-                segments.forEachIndexed { index, text ->
-                    if (!active.get()) return@Thread
-                    onState(TtsState.Speaking(index))
+                // 整轮共用一个 AudioTrack：不在段与段之间重建，避免每段开头丢一截缓冲
+                val out = createTrack(sampleRate).also { audioTrack = it }
+                try {
+                    segments.forEachIndexed { index, text ->
+                        if (!active.get()) return@Thread
+                        onState(TtsState.Speaking(index))
 
-                    track = createTrack(sampleRate).also { audioTrack = it }
-                    // 回调必须走 PcmChunkSink 具名类，不能直接写 lambda：
-                    // native 用 JNI GetMethodID 按 "invoke([F)Ljava/lang/Integer;" 查找，
-                    // Kotlin lambda 只有 int invoke(float[]) + Object invoke(Object)，
-                    // 对不上会抛 NoSuchMethodError 且不清除异常 → 进程直接 abort
-                    @Suppress("UNCHECKED_CAST")
-                    val sink = PcmChunkSink(
-                        isActive = { active.get() },
-                        onChunk = { chunk -> track?.writePcm(chunk) },
-                    ) as Function1<FloatArray, Int>
-                    engine.generateWithCallback(text, 0, speed, sink)
-                    // 收尾：把缓冲里剩余音频播完再进下一段
-                    track?.let { t ->
-                        t.stop()
-                        while (t.playbackHeadPosition < totalFramesWritten.get()) {
-                            if (!active.get()) break
-                            Thread.sleep(50)
+                        // 回调必须走 PcmChunkSink 具名类，不能直接写 lambda：
+                        // native 用 JNI GetMethodID 按 "invoke([F)Ljava/lang/Integer;" 查找，
+                        // Kotlin lambda 只有 int invoke(float[]) + Object invoke(Object)，
+                        // 对不上会抛 NoSuchMethodError 且不清除异常 → 进程直接 abort
+                        @Suppress("UNCHECKED_CAST")
+                        val sink = PcmChunkSink(
+                            isActive = { active.get() },
+                            onChunk = { chunk -> out.writePcm(chunk) },
+                        ) as Function1<FloatArray, Int>
+                        engine.generateWithCallback(text, 0, speed, sink)
+
+                        // 段间留白：题目与答案之间插一段静音，否则连读会糊成一片
+                        if (index < segments.lastIndex && active.get()) {
+                            writeSilence(out, sampleRate, SEGMENT_GAP_MS)
                         }
-                        releaseTrack(t)
                     }
+                    // 收尾顺序很关键：先把缓冲播完，再 stop/release。
+                    // 反过来看似只差一行，实际是死循环——stop() 会冻结 playbackHeadPosition，
+                    // 而它本来就落后于已写入帧数，「等播完」的条件就永远不成立：
+                    // 表现为只念第一段、状态停在 Speaking(0)、按钮卡在停止态不复位。
+                    drainTrack(out, sampleRate)
+                    onState(TtsState.Idle) // 播完自动复位，按钮回到播放态
+                } finally {
+                    releaseTrack(out)
                     audioTrack = null
-                    track = null
                 }
-                onState(if (active.get()) TtsState.Stopped else TtsState.Idle)
             } catch (e: CancellationException) {
                 onState(TtsState.Idle) // 手动取消（stop 置位），不算错误
             } catch (e: Throwable) {
                 if (active.get()) onState(TtsState.Error(e.message ?: "TTS playback failed"))
-            } finally {
-                track?.let(::releaseTrack)
-                audioTrack = null
             }
         }.also { it.start() }
     }
@@ -181,10 +182,48 @@ actual class TtsPlayer actual constructor() {
         }
         var offset = 0
         while (offset < pcm.size && active.get()) {
-            offset += write(pcm, offset, pcm.size - offset) // 阻塞写：天然限速于播放进度
+            val written = write(pcm, offset, pcm.size - offset) // 阻塞写：天然限速于播放进度
+            if (written <= 0) break // 出错/状态异常：不再死等，交给外层收尾
+            offset += written
         }
-        totalFramesWritten.addAndGet(pcm.size.toLong())
+        // 只累计真正写进去的帧数：多算了会让收尾的「等播完」永远等不到
+        totalFramesWritten.addAndGet(offset.toLong())
     }
+
+    /** 段间静音（留白），按块写以便 stop 时及时退出 */
+    private fun writeSilence(track: AudioTrack, sampleRate: Int, durationMs: Int) {
+        val frames = (sampleRate * durationMs / 1000).coerceAtMost(sampleRate)
+        val zeros = ShortArray(1024)
+        var written = 0
+        while (written < frames && active.get()) {
+            val n = track.write(zeros, 0, minOf(zeros.size, frames - written))
+            if (n <= 0) break
+            written += n
+        }
+        totalFramesWritten.addAndGet(written.toLong())
+    }
+
+    /**
+     * 等 AudioTrack 把已写入的数据播完（stop / release 之前调用）。
+     *
+     * 另加 deadline 兜底：万一设备路由异常导致 head 不再推进（或 head 计数被重置），
+     * 也不会把工作线程卡死在循环里。
+     */
+    private fun drainTrack(track: AudioTrack, sampleRate: Int) {
+        val remaining = (totalFramesWritten.get() - headPosition(track)).coerceAtLeast(0)
+        val deadline = System.currentTimeMillis() +
+            remaining * 1000L / sampleRate.coerceAtLeast(1) + DRAIN_SLACK_MS
+        while (active.get() &&
+            headPosition(track) < totalFramesWritten.get() &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Thread.sleep(30)
+        }
+    }
+
+    /** 播放头位置：可能为负（设备返回无符号溢出），统一按 0 处理 */
+    private fun headPosition(track: AudioTrack): Long =
+        track.playbackHeadPosition.toLong().coerceAtLeast(0)
 
     private fun releaseTrack(track: AudioTrack) {
         runCatching { track.stop() }
@@ -263,6 +302,12 @@ actual class TtsPlayer actual constructor() {
         private const val LEXICON_FILE = "lexicon.txt"
         private const val TOKENS_FILE = "tokens.txt"
         private const val DICT_DIR = "dict"
+
+        /** 段与段之间的静音留白（毫秒） */
+        private const val SEGMENT_GAP_MS = 260
+
+        /** 收尾排空的兜底超时余量（毫秒）：按剩余音频时长算完再加这些 */
+        private const val DRAIN_SLACK_MS = 2000L
 
         /**
          * vits-melo-tts-zh_en：中英混合离线 TTS（167MB tar.bz2）。

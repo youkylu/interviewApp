@@ -29,12 +29,9 @@ class TtsEngineAdapter(
 
     override fun stop() {
         impl.stop()
-        // 立即回 Idle：实现层随后还会补一个 Stopped 终态，UI 两者都视为「不在播」
-        if (mutableState.value is TtsState.Speaking ||
-            mutableState.value is TtsState.Downloading
-        ) {
-            mutableState.value = TtsState.Idle
-        }
+        // 无条件回 Idle：实现层的收尾回调可能要等当前合成块走完才到（几百毫秒～几秒），
+        // 不能让按钮在这段时间里继续挂在停止态。播完同样回 Idle，状态机只有这一个静止态。
+        mutableState.value = TtsState.Idle
     }
 
     override fun shutdown() {

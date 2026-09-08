@@ -23,10 +23,12 @@ sealed interface TtsState {
     /** 正在朗读第 [segmentIndex] 段（0 起） */
     data class Speaking(val segmentIndex: Int) : TtsState
 
-    /** 本轮播放已结束（播完或手动停止，不区分） */
-    data object Stopped : TtsState
-
-    /** 失败（模型下载失败 / 引擎初始化失败等） */
+    /**
+     * 失败（模型下载失败 / 引擎初始化失败等）。
+     *
+     * 注：播完不设独立终态，直接回 [Idle] —— 「不在播」对 UI 而言就是空闲，
+     * 多一个终态只会让按钮停在停止态不复位。
+     */
     data class Error(val message: String) : TtsState
 }
 
