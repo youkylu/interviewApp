@@ -113,7 +113,16 @@ data class AppStrings(
     val play: String,
     val stopPlaying: String,
     val ttsPreparing: String,
-    val ttsDownloading: (Int) -> String,
+    /** 下载对话框标题：固定文案，百分比放进度条旁，避免标题宽度随数字跳动 */
+    val ttsDownloadTitle: String,
+    /** 已下载 / 总量，单位 MB */
+    val ttsDownloadSize: (Int, Int) -> String,
+    /** 首次下载说明（对话框副标题） */
+    val ttsDownloadHint: String,
+    /** 朗读失败对话框标题 */
+    val ttsFailed: String,
+    /** 通用确认按钮 */
+    val ok: String,
 )
 
 private val ZH = AppStrings(
@@ -199,7 +208,11 @@ private val ZH = AppStrings(
     play = "朗读本题",
     stopPlaying = "停止朗读",
     ttsPreparing = "正在准备语音引擎…",
-    ttsDownloading = { percent -> "正在下载语音模型（$percent%）" },
+    ttsDownloadTitle = "正在下载语音模型",
+    ttsDownloadSize = { done, total -> "已下载 $done MB / $total MB" },
+    ttsDownloadHint = "首次朗读需要下载语音模型，建议连接 Wi-Fi",
+    ttsFailed = "朗读失败",
+    ok = "确定",
 )
 
 private val EN = AppStrings(
@@ -285,7 +298,11 @@ private val EN = AppStrings(
     play = "Read aloud",
     stopPlaying = "Stop reading",
     ttsPreparing = "Preparing voice engine…",
-    ttsDownloading = { percent -> "Downloading voice model ($percent%)" },
+    ttsDownloadTitle = "Downloading voice model",
+    ttsDownloadSize = { done, total -> "$done / $total MB" },
+    ttsDownloadHint = "First read-aloud needs a one-time voice model download; Wi-Fi recommended",
+    ttsFailed = "Playback failed",
+    ok = "OK",
 )
 
 fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {

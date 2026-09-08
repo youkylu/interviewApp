@@ -210,7 +210,13 @@ actual class TtsPlayer actual constructor() {
 
             onState(TtsState.Preparing)
             extractTarBz2(tar, dir)
-            return if (isModelReady(dir)) dir else null
+            if (!isModelReady(dir)) {
+                // 必须显式报错：静默返回 null 只会让进度框「消失」，
+                // 用户看不到原因，下一次点击又会重新下载一遍
+                onState(TtsState.Error("语音模型解压后校验失败，请重试"))
+                return null
+            }
+            return dir
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

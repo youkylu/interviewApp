@@ -4,6 +4,7 @@ import com.interview.app.core.mvi.MviViewModel
 import com.interview.app.core.mvi.UiEffect
 import com.interview.app.core.mvi.UiIntent
 import com.interview.app.core.mvi.UiState
+import com.interview.app.core.platform.currentTimeMillis
 import com.interview.app.domain.Category
 import com.interview.app.domain.Question
 import com.interview.app.domain.repository.ChatSettingsStore
@@ -16,6 +17,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -83,6 +85,9 @@ sealed interface QuestionDetailIntent : UiIntent {
 
     /** 停止朗读（进编辑模式等场景被动触发） */
     data object StopPlayback : QuestionDetailIntent
+
+    /** 关掉朗读失败提示：把状态机从 Error 拉回 Idle */
+    data object DismissTtsError : QuestionDetailIntent
 }
 
 /** 详情页一次性副作用 */
@@ -135,9 +140,11 @@ class QuestionDetailViewModel(
                 }
             }
         }
-        // TTS 状态机：引擎回调线程 → StateFlow → 主线程 setState
+        // TTS 状态机：引擎回调线程 → StateFlow → 主线程 setState。
+        // 下载进度每 1MB 上报一次，167MB 就是上百次 setState，而详情页带 Markdown
+        // 渲染，全量重组会掉帧——这里按「百分比变化 + 最小间隔」双重条件收敛
         viewModelScope.launch {
-            tts.state.collect { s -> setState { copy(ttsState = s) } }
+            tts.state.throttleDownloading().collect { s -> setState { copy(ttsState = s) } }
         }
     }
 
@@ -216,11 +223,40 @@ class QuestionDetailViewModel(
             }
 
             QuestionDetailIntent.StopPlayback -> tts.stop()
+
+            QuestionDetailIntent.DismissTtsError -> setState { copy(ttsState = TtsState.Idle) }
         }
     }
 
     override fun onCleared() {
         tts.shutdown() // 页面销毁释放引擎（停止下载 / 合成 / 发声）
         super.onCleared()
+    }
+}
+
+/**
+ * 下载进度节流：只收敛 [TtsState.Downloading]，其余状态立即下发。
+ *
+ * 双条件——百分比整数必须变化（避免同一个 1% 内重复刷新），且距上次下发
+ * 至少 [periodMs]（避免快网下几十毫秒一次重组）。下载结束/切阶段时重置，
+ * 保证「100% → Preparing → Speaking」这类终态不会被节流吞掉。
+ */
+private fun Flow<TtsState>.throttleDownloading(periodMs: Long = 200L): Flow<TtsState> = flow {
+    var lastEmitAt = 0L
+    var lastPercent = -1
+    collect { state ->
+        if (state !is TtsState.Downloading) {
+            lastEmitAt = 0L
+            lastPercent = -1
+            emit(state)
+            return@collect
+        }
+        val percent = (state.fraction * 100).toInt().coerceIn(0, 100)
+        val now = currentTimeMillis()
+        if (percent != lastPercent && now - lastEmitAt >= periodMs) {
+            lastEmitAt = now
+            lastPercent = percent
+            emit(state)
+        }
     }
 }

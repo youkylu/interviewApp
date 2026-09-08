@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,9 @@ import org.koin.compose.koinInject
 import com.interview.app.i18n.LocalStrings
 import com.interview.app.ui.components.AppIcons
 import com.interview.app.ui.components.MarkdownText
+
+/** 进度对话框的防闪延迟：准备阶段短于这个时长就不弹框 */
+private const val TTS_DIALOG_DELAY_MS = 300L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +86,21 @@ fun QuestionDetailScreen(
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val isNew = state.isNew
+
+    // 进度框防闪：准备阶段短于 300ms 就不弹。第二次播放时引擎已热（模型已加载），
+    // Preparing 可能只持续几十毫秒，无脑弹框就是屏幕上「闪一下」。
+    // 注意 key 必须是「是否忙碌」这个布尔值而不是 ttsState 本身：用 ttsState 做 key 时，
+    // 每 200ms 一次的下载进度都会重启 LaunchedEffect，delay 永远跑不完，框就再也不显示了
+    val ttsBusy = state.ttsState is TtsState.Downloading || state.ttsState is TtsState.Preparing
+    var showTtsDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(ttsBusy) {
+        if (!ttsBusy) {
+            showTtsDialog = false
+        } else {
+            delay(TTS_DIALOG_DELAY_MS)
+            showTtsDialog = true
+        }
+    }
     // 当前端是否支持 TTS：走工厂的纯查询，不创建引擎实例
     // （曾写成 create().isSupported，那个实例没人 shutdown，等于泄漏一个引擎）
     val ttsSupported = remember(ttsFactory) { ttsFactory.isSupported }
@@ -160,42 +179,25 @@ fun QuestionDetailScreen(
         }
     }
 
-    // TTS 准备中（首次使用要下载语音模型）→ 进度对话框，可取消
-    when (val tts = state.ttsState) {
-        is TtsState.Downloading -> {
-            AlertDialog(
-                onDismissRequest = { vm.dispatch(QuestionDetailIntent.StopPlayback) },
-                title = { Text(s.ttsDownloading((tts.fraction * 100).toInt())) },
-                text = {
-                    if (tts.fraction >= 0f) {
-                        LinearProgressIndicator(
-                            progress = { tts.fraction },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { vm.dispatch(QuestionDetailIntent.StopPlayback) }) {
-                        Text(s.cancel)
-                    }
-                },
-            )
-        }
-        is TtsState.Preparing -> {
-            AlertDialog(
-                onDismissRequest = { vm.dispatch(QuestionDetailIntent.StopPlayback) },
-                title = { Text(s.ttsPreparing) },
-                text = { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) },
-                confirmButton = {
-                    TextButton(onClick = { vm.dispatch(QuestionDetailIntent.StopPlayback) }) {
-                        Text(s.cancel)
-                    }
-                },
-            )
-        }
-        else -> Unit
+    // TTS 进行中 / 出错的反馈：下载与准备共用同一个对话框（切换阶段不销毁重建），
+    // 失败也要显式告知——否则对话框直接消失，用户只会以为「点一下又重来」
+    val tts = state.ttsState
+    if (tts is TtsState.Error) {
+        AlertDialog(
+            onDismissRequest = { vm.dispatch(QuestionDetailIntent.DismissTtsError) },
+            title = { Text(s.ttsFailed) },
+            text = { Text(tts.message) },
+            confirmButton = {
+                TextButton(onClick = { vm.dispatch(QuestionDetailIntent.DismissTtsError) }) {
+                    Text(s.ok)
+                }
+            },
+        )
+    } else if (showTtsDialog && ttsBusy) {
+        TtsProgressDialog(
+            ttsState = tts,
+            onCancel = { vm.dispatch(QuestionDetailIntent.StopPlayback) },
+        )
     }
 
     if (showDeleteConfirm) {
