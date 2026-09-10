@@ -14,57 +14,38 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.toRoute
+import com.interview.app.data.seedIfNeeded
 import com.interview.app.domain.repository.ChatEngine
 import com.interview.app.domain.repository.ChatRepository
 import com.interview.app.domain.repository.ChatSettingsStore
-import com.interview.app.data.seedIfNeeded
-import com.interview.app.domain.Category
 import com.interview.app.domain.repository.ModelDownloader
 import com.interview.app.domain.repository.OnDeviceModelController
 import com.interview.app.domain.usecase.SaveChatToBankUseCase
 import com.interview.app.i18n.LocalStrings
 import com.interview.app.i18n.ProvideStrings
-import org.koin.compose.koinInject
-import org.koin.core.qualifier.named
-import com.interview.app.ui.chat.ChatScreen
 import com.interview.app.ui.chat.ChatViewModel
 import com.interview.app.ui.components.AppIcons
-import com.interview.app.ui.detail.QuestionDetailScreen
-import com.interview.app.ui.home.HomeScreen
-import com.interview.app.ui.list.QuestionListScreen
-import com.interview.app.ui.settings.SettingsScreen
+import com.interview.app.ui.navigation.ChatRoute
+import com.interview.app.ui.navigation.QuestionHomeRoute
+import com.interview.app.ui.navigation.SettingsRoute
+import com.interview.app.ui.navigation.chatGraph
+import com.interview.app.ui.navigation.questionGraph
 import com.interview.app.ui.theme.InterviewTheme
-import kotlinx.serialization.Serializable
-
-// ---------- 路由 ----------
-
-@Serializable
-object HomeRoute
-
-@Serializable
-data class ListRoute(val categoryId: String)
-
-@Serializable
-data class DetailRoute(val questionId: Long, val categoryId: String = "")
-
-/** 底部 Tab：AI 对话 */
-@Serializable
-object ChatRoute
-
-/** 底部 Tab：设置 */
-@Serializable
-object SettingsRoute
+import org.koin.compose.koinInject
+import org.koin.core.qualifier.named
 
 /**
- * 底部 Tab 的三个根目的地。列表 / 详情是题库 Tab 的二级页面，不显示底栏。
+ * 应用壳：只做三件事——装配 DI、摆好底部 Tab、把各 feature 的导航图拼进 NavHost。
+ *
+ * 路由定义与页面跳转关系都在各 feature 自己的 `ui/navigation/` 下的 Nav 文件里，
+ * 本模块对它们的了解仅限于「三个 Tab 根路由的名字」（用于底栏选中态判定），
+ * 不知道任何二级路由，也不认识任何路由参数。
  */
 
 @Composable
@@ -108,7 +89,7 @@ fun App() {
 
             // 底栏选中态与显隐：用 hasRoute 做类型安全判断（不依赖 route 字符串的生成格式）
             val isTopLevel =
-                destination?.hasRoute<HomeRoute>() == true ||
+                destination?.hasRoute<QuestionHomeRoute>() == true ||
                     destination?.hasRoute<ChatRoute>() == true ||
                     destination?.hasRoute<SettingsRoute>() == true
 
@@ -122,8 +103,8 @@ fun App() {
                     if (isTopLevel && !imeVisible) {
                         NavigationBar {
                             NavigationBarItem(
-                                selected = destination?.hasRoute<HomeRoute>() == true,
-                                onClick = { navigateTab(nav, HomeRoute) },
+                                selected = destination?.hasRoute<QuestionHomeRoute>() == true,
+                                onClick = { navigateTab(nav, QuestionHomeRoute) },
                                 icon = { Icon(AppIcons.Code, contentDescription = s.tabBank) },
                                 label = { Text(s.tabBank) },
                             )
@@ -145,39 +126,12 @@ fun App() {
             ) { padding ->
                 NavHost(
                     navController = nav,
-                    startDestination = HomeRoute,
+                    startDestination = QuestionHomeRoute,
                     modifier = Modifier.padding(padding),
                 ) {
-                    composable<HomeRoute> {
-                        HomeScreen(
-                            onCategoryClick = { category -> nav.navigate(ListRoute(category.id)) },
-                            onLanguageChange = onChangeLanguage,
-                        )
-                    }
-                    composable<ListRoute> {
-                        val route = it.toRoute<ListRoute>()
-                        QuestionListScreen(
-                            category = Category.fromId(route.categoryId),
-                            onBack = { nav.popBackStack() },
-                            onQuestionClick = { id -> nav.navigate(DetailRoute(id)) },
-                            onAddClick = { nav.navigate(DetailRoute(-1L, route.categoryId)) },
-                        )
-                    }
-                    composable<DetailRoute> {
-                        val route = it.toRoute<DetailRoute>()
-                        val category = if (route.questionId < 0) Category.fromId(route.categoryId) else Category.fromId("")
-                        QuestionDetailScreen(
-                            questionId = route.questionId,
-                            category = category,
-                            onBack = { nav.popBackStack() },
-                        )
-                    }
-                    composable<ChatRoute> {
-                        ChatScreen(vm = chatVm)
-                    }
-                    composable<SettingsRoute> {
-                        SettingsScreen(vm = chatVm)
-                    }
+                    // 各 feature 自带导航图：新增页面不必再改本文件
+                    questionGraph(nav, onChangeLanguage)
+                    chatGraph(chatVm)
                 }
             }
         }

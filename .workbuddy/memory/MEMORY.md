@@ -7,6 +7,7 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - `core:common`→`core:model`→`core:domain`→`core:data`(所有第三方实现)→`core:ui`→`feature:questions`/`feature:chat`→`shared`(壳)→androidApp/desktopApp/iosApp。
 - **铁律**：feature 只准依赖 core:common/model/domain/ui，**禁依赖 core:data**；换框架只动 data impl + DataModule。
 - build-logic 三个约定插件（Precompiled Script 用 `VersionCatalogsExtension`）。
+- **导航下沉（2026-09-10）**：`@Serializable` 路由 + `NavGraphBuilder.xxxGraph()` 都在各 feature 的 `ui/navigation/`；壳只调 `questionGraph(nav, onChangeLanguage)` / `chatGraph(chatVm)`，只认三个 Tab 根路由名做选中态。navigation-compose 与 serialization 插件由 feature 约定插件注入（core:model 的序列化是 implementation，不传递）。新建与查看拆成 `QuestionCreateRoute`/`QuestionDetailRoute`，负 id 哨兵收进 feature。
 - **MVI** `MviViewModel<S,I,E>`；`setState` 用**隐式 this 的 `copy(...)`**，不要 `setState { s -> ... }`（接收者 S.() -> S）。
 - **工厂 vs 产品**：`single<TtsEngineFactory>` 单例的是工厂，产品每次 `create()` 新建、由调用方（VM `onCleared`）shutdown。工厂自带 `isSupported` 纯查询，UI 不要 `create()` 探测。
 

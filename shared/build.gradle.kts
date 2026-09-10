@@ -12,7 +12,6 @@ plugins {
     alias(libs.plugins.androidKmpLibrary)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.jetbrainsCompose)
-    alias(libs.plugins.kotlinSerialization)
 }
 
 kotlin {
@@ -62,7 +61,6 @@ kotlin {
             implementation(libs.koin.compose)
 
             implementation(libs.kotlinx.coroutines.core)
-            implementation(libs.kotlinx.serialization.json)
         }
     }
 }
