@@ -7,8 +7,8 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - `core:common`→`core:model`→`core:domain`→`core:data`(所有第三方实现)→`core:ui`→`feature:questions`/`feature:chat`→`shared`(壳)→androidApp/desktopApp/iosApp。
 - **铁律**：feature 只准依赖 core:common/model/domain/ui，**禁依赖 core:data**；换框架只动 data impl + DataModule。
 - build-logic 三个约定插件（Precompiled Script 用 `VersionCatalogsExtension`）。
-- **导航下沉（2026-09-10）**：`@Serializable` 路由 + `NavGraphBuilder.xxxGraph()` 都在各 feature 的 `ui/navigation/`；壳只调 `questionGraph(nav, onChangeLanguage)` / `chatGraph(chatVm)`，只认三个 Tab 根路由名做选中态。navigation-compose 与 serialization 插件由 feature 约定插件注入（core:model 的序列化是 implementation，不传递）。新建与查看拆成 `QuestionCreateRoute`/`QuestionDetailRoute`，负 id 哨兵收进 feature。
-- **MVI** `MviViewModel<S,I,E>`；`setState` 用**隐式 this 的 `copy(...)`**，不要 `setState { s -> ... }`（接收者 S.() -> S）。
+- **导航下沉（2026-09-10）**：`@Serializable` 路由 + `NavGraphBuilder.xxxGraph()` 都在各 feature 的 `ui/navigation/`；壳只调 `questionGraph(nav, onChangeLanguage)` / `chatGraph(chatVm)`，只认三个 Tab 根路由名做选中态。navigation-compose 与 serialization 插件由 feature 约定插件注入（core:model 的序列化是 implementation，不传递）。新建与查看拆成 `QuestionCreateRoute`/`QuestionDetailRoute`，负 id 哨兵收进 feature。**绑定机制**：`composable<T>` reified 拿 `T::class` → `serializer().generateHashCode()`（= serialName 与各属性名的 hash）作 destination id，注册与 `navigate` 两端独立算出同一值；route 字符串 = serialName（无默认值的参数拼 `/{name}`，有默认值/集合走 `?name={name}`）。改类名/属性名 ⇒ id 变 ⇒ 已保存的导航状态失效。
+- **MVI** `MviViewModel<S,I,E>`；`setState` 用**隐式 this 的 `copy(...)`**，不要 `setState { s -> ... }`（接收者 S.() -> S）。`onCleared` 要 `intents.close()` **再** `intentLoop.cancel()`（2026-09-12）：只 cancel 不 close ⇒ 销毁后 dispatch 仍静默入队且 `intentFlow` 永不 complete；只 close 不 cancel ⇒ 积压意图会在 VM 销毁后继续执行。Channel 是纯内存对象，不 close 不泄漏系统资源，但语义不完整。
 - **工厂 vs 产品**：`single<TtsEngineFactory>` 单例的是工厂，产品每次 `create()` 新建、由调用方（VM `onCleared`）shutdown。工厂自带 `isSupported` 纯查询，UI 不要 `create()` 探测。
 
 ## TTS 关键坑
@@ -43,7 +43,8 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - i18n `AppStrings` 类型安全双语文案 + CompositionLocal；题库双语靠行级 `lang` + `pairKey`。
 
 ## CMP 1.12.0 必记
-- `compose.material3` 钉 `1.12.0-alpha03`；不引 material-icons-extended（最高 1.7.3）→ `AppIcons.kt` 自绘。
+- `compose.material3` 钉 `1.12.0-alpha03`（1.12.0 线无 stable，Maven 上最高 stable 仅 1.9.0）；不引 material-icons-extended（最高 1.7.3）→ `AppIcons.kt` 自绘。
+- **CMP 没有 BOM**（JetBrains 不发布 compose-bom，实测 Maven 404；BOM 是 androidx.compose 的机制）。1.12.0 废弃 `compose.*` 访问器后，版本对齐＝toml 里 `composePlugin` 一个 version ref 喂 5 个构件（人工 BOM）。material3 alpha03 依赖的是 1.12.0-beta01，Gradle 取高版本升到 1.12.0 stable，兼容。
 - **`kotlin { android { androidResources.enable = true } }` 必配**（CMP-9547：AGP 9 下 composeResources 不拷进 Android assets，运行期 MissingResourceException）。
 - `packageOfResClass` 只填**包名**；读 composeResources 的模块要加 `compose.runtime` + `compose.components.resources`。
 - 桌面纯 JVM 模块源码放 `src/main/kotlin`；Kotlin `JVM_21`。

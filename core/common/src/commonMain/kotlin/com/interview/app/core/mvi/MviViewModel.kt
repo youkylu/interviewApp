@@ -89,6 +89,13 @@ abstract class MviViewModel<S : UiState, I : UiIntent, E : UiEffect>(
     }
 
     override fun onCleared() {
+        // 先关入口，再停消费者，两步都要：
+        // - close() 之后 dispatch 的 trySend 立即失败（isClosedForSend），
+        //   意图不会静默堆在缓冲里等 GC；intentFlow 的收集方也能正常 complete
+        // - cancel() 立刻终止消费循环，缓冲里未消费的意图直接丢弃。
+        //   若只 close 不 cancel，for 循环会把积压意图**全部执行完**才退出——
+        //   VM 已销毁还在跑 handleIntent，可能发出无主的副作用
+        intents.close()
         intentLoop.cancel()
         super.onCleared()
     }
