@@ -1,7 +1,7 @@
 # 项目长期记忆：interview（面试题 App）
 
 ## 项目定位
-CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/AI 对话/设置）。**2026-09-08**：多模块+MVI、TTS 朗读、JNI 回调、列表返回、TTS 死循环、详情 VM 生命周期均修完，双端编译通过（APK 192MB）。iOS 仅脚手架+占位。
+CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/AI 对话/设置）。**2026-09-12：三端编译全部打通**（Android APK / 桌面 JVM / iOS `xcodebuild` BUILD SUCCEEDED，Xcode 26.6）。
 
 ## 架构（9 模块 + MVI）
 - `core:common`→`core:model`→`core:domain`→`core:data`(所有第三方实现)→`core:ui`→`feature:questions`/`feature:chat`→`shared`(壳)→androidApp/desktopApp/iosApp。
@@ -31,6 +31,14 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - `JAVA_HOME` = `/Applications/Android Studio.app/Contents/jbr/Contents/Home`（JDK 21，无 jpackage）。
 - **不要跑 `./gradlew build`**（触发 iOS 原生编译）。验证只用 `./gw :androidApp:assembleDebug :desktopApp:compileKotlin`。
 - KSP 须匹配 Kotlin：2.4.x → KSP `2.3.11`。
+
+## iOS 构建（2026-09-12 首次打通）
+- **命令**：先 `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`（`xcode-select` 仍指向 CommandLineTools，没动全局），再
+  `xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build`。
+  **必须 `ARCHS=arm64`**：工程只声明 iosSimulatorArm64（无 iosX64），generic destination 默认带 x86_64 → `Unknown iOS simulator arch`。**xcodebuild 必须沙箱豁免**（写 `~/Library/Developer/Xcode/DerivedData`），后台跑必失败，只能前台。
+- **Gradle 侧分步**：`:shared:compileKotlinIosSimulatorArm64`、`:shared:linkDebugFrameworkIosSimulatorArm64`。
+- **Xcode 工程**：Run Script phase（`cd "$SRCROOT/.."` + 显式 export JAVA_HOME，Xcode 的 PATH 里没有 java）调 `./gw :shared:embedAndSignAppleFrameworkForXcode`；`ENABLE_USER_SCRIPT_SANDBOXING = NO`；源文件在 `iosApp/iosApp/`（与 PBXGroup `path=iosApp`、`INFOPLIST_FILE=iosApp/Info.plist` 对齐）。**手写 pbxproj 时 project 与 target 必须用两个不同的 XCConfigurationList**，指错会导致 SWIFT_VERSION/INFOPLIST_FILE 全部失效。
+- **Kotlin/Native 两个必知**：① `Dispatchers.IO` 是 JVM-only（Native 上 internal，commonMain 引用即编译失败）→ 统一走 `platformIoDispatcher`（expect/actual，iOS 退 `Default`）；② ObjC **category** 方法（如 `NSLocale.preferredLanguages`）被生成为**包级扩展**，必须 `import platform.Foundation.preferredLanguages`——与挂在 companion 上的普通类属性（如 `standardUserDefaults`）写法不同，可用 `klib dump-metadata` 排查归属。
 
 ## 依赖管理
 - **KMP 源集 `files()` 引 jar 在 AS 索引不可靠** → 用仓库内 Maven `core/data/libs-repo/`（jar+pom），settings.gradle.kts 的 `dependencyResolutionManagement` 加 `maven { url = uri(file("core/data/libs-repo")) }`（PREFER_SETTINGS 必须在 settings）。`.gitignore` 的 `*.jar` 要按路径加白名单。

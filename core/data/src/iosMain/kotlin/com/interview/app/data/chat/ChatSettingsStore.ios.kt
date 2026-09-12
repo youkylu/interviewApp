@@ -24,5 +24,3 @@ actual class ChatSettingsStore {
         defaults.setObject(json.encodeToString(settings), forKey = KEY_SETTINGS)
     }
 }
-
-    (platform.Foundation.NSDate().timeIntervalSince1970 * 1000).toLong()

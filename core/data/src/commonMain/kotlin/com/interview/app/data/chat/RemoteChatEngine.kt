@@ -15,7 +15,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.utils.io.readUTF8Line
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -130,7 +129,7 @@ class RemoteChatEngine(
         }
 
         awaitClose { /* preparePost.execute 的取消由外层协程取消联动 */ }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(dispatchers.io)
 
     /** 用 JsonObject 手工拼请求体：免去为 RoleMessage 配置整套序列化顺序 */
     private fun buildRequest(request: ChatRequest): JsonObject = buildJsonObject {

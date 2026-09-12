@@ -41,6 +41,7 @@ actual val onDeviceModelUrlDefault: String =
 actual val onDeviceModelExtension: String = ".task"
 
 /** iOS：Documents/models 目录 */
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 actual fun modelDirectory(): String {
     val dir = platform.Foundation.NSHomeDirectory() + "/Documents/models"
     // NSFileManager 建目录（kotlinx-io 的 createDirectories 交给下载器做，这里保证目录存在）

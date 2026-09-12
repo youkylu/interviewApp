@@ -12,7 +12,15 @@ interface DispatcherProvider {
     val default: CoroutineDispatcher
 }
 
+/**
+ * 平台 IO 调度器。`Dispatchers.IO` 只存在于 JVM/Android——Kotlin/Native 上它是
+ * internal（common 源集里引用会直接编译失败），所以按平台 expect/actual：
+ * - JVM / Android：真 IO 调度器，阻塞任务可弹性扩线程
+ * - iOS / Native：退回 Default（Native 的 Default 本身就是多线程工作池）
+ */
+expect val platformIoDispatcher: CoroutineDispatcher
+
 class DefaultDispatcherProvider : DispatcherProvider {
-    override val io: CoroutineDispatcher get() = Dispatchers.IO
+    override val io: CoroutineDispatcher get() = platformIoDispatcher
     override val default: CoroutineDispatcher get() = Dispatchers.Default
 }
