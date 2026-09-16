@@ -10,6 +10,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -95,8 +96,20 @@ fun App() {
 
             // 键盘弹出时隐藏底栏：material3 的 NavigationBar 自带 IME 内边距会顶到键盘上方，
             // 再叠加 ChatScreen 自己的 imePadding 会产生一大段空白（聊天 App 的标准做法是
-            // 键盘打开时收起底栏，让输入栏直接贴住键盘）
-            val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            // 键盘打开时收起底栏，让输入栏直接贴住键盘）。
+            //
+            // 注意 WindowInsets.ime 在键盘弹出/收起动画期间是逐帧变化的，直接在这里读
+            // 等于把整个 App()（Scaffold + 底栏 + NavHost）拉进每帧重组；用 derivedStateOf
+            // 收窄成布尔量后，只在「可见 ⇄ 不可见」两个临界点各翻转一次。
+            // WindowInsets.ime 的 getter 本身是 @Composable（内部读 WindowInsetsHolder.current()），
+            // 非组合上下文（derivedStateOf 的 lambda）里不能调用，必须在组合作用域先取一次对象。
+            // 取到的 AndroidWindowInsets 是个稳定对象，其 getBottom() 读的是内部 mutableStateOf，
+            // 所以放进 derivedStateOf 后仍能被快照系统追踪，只在「可见 ⇄ 不可见」临界点翻转。
+            val density = LocalDensity.current
+            val imeInsets = WindowInsets.ime
+            val imeVisible by remember(density, imeInsets) {
+                derivedStateOf { imeInsets.getBottom(density) > 0 }
+            }
 
             Scaffold(
                 bottomBar = {

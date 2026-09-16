@@ -91,14 +91,22 @@ fun QuestionListScreen(
     val keyword = state.keywordInput
     val listState = rememberLazyListState()
 
-    // 滚动到「距底部还剩 PREFETCH_COUNT 条」时预加载下一页
+    // 滚动到「距底部还剩 PREFETCH_COUNT 条」时预加载下一页。
+    //
+    // ⚠️ derived 块里读的必须是 state.items（一次 State 读），不能读上面那个局部 val questions：
+    // remember{} 没有 key、只求值一次，会把「首帧的 questions」永久捕获进 lambda ——
+    // 而首帧时 VM 刚创建、items 还是空表，size 就冻结在 0，条件恒真，于是每加载完一页
+    // 立刻又派发一次 LoadMore，打开任意分类都会把该分类全部题目串行拉完，
+    // 无限滚动直接退化成全量加载。读 State 则每次求值都取最新值，并自动成为依赖。
     val shouldLoadMore by remember {
         derivedStateOf {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            lastVisible >= questions.size - PREFETCH_COUNT
+            // 首帧 / 空列表时 visibleItemsInfo 为空，直接不触发，避免开局就误发一次
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                ?: return@derivedStateOf false
+            lastVisible >= state.items.size - PREFETCH_COUNT
         }
     }
-    LaunchedEffect(shouldLoadMore, questions.size, endReached) {
+    LaunchedEffect(shouldLoadMore, state.items.size, endReached) {
         if (shouldLoadMore) vm.dispatch(QuestionListIntent.LoadMore)
     }
 

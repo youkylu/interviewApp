@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -85,6 +86,23 @@ fun ChatScreen(vm: ChatViewModel) {
     var input by remember { mutableStateOf("") }
     var showClearConfirm by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    // 每条 AI 回复往前对应的用户问题（「存入题库」用）。
+    // 原来写在 item lambda 里是 `messages.take(i).lastOrNull { ... }` —— 每条消息都要复制
+    // 一次前缀列表再做线性扫描，整表 O(n²)，而且 item lambda 每次重组都会重跑。
+    // 这里一次前向扫描算好，只在 messages 变化时才重算。
+    // （Kotlin/Native 没有 JIT，列表复制比 JVM 贵，这个改写对 iOS 的收益更明显）
+    val userQuestionAt = remember(state.messages) {
+        var lastUser: String? = null
+        state.messages.map { m ->
+            if (m.role == ChatRole.USER) {
+                lastUser = m.content
+                null
+            } else {
+                lastUser
+            }
+        }
+    }
 
     // 语音转文字：引擎实例从数据层工厂创建（会话级生命周期，用完 destroy）。
     // Android 有系统语音服务走系统识别；没有则走 sherpa-onnx 离线识别
@@ -169,10 +187,25 @@ fun ChatScreen(vm: ChatViewModel) {
         if (listening || voiceStatus != null) voice.stop()
     }
 
-    // 新消息 / 流式增量到达时滚到底部（messages.size 变化 或 draft 增长都触发）
+    // 用户刚发出消息：这一轮无论如何都跟到底部（否则用户往上翻了历史、发出消息，
+    // 却看不到自己刚发的那条，会以为发送失败）
+    var pinToBottom by remember { mutableStateOf(false) }
+
+    // 新消息 / 流式增量到达时滚到底部（messages.size 变化 或 draft 增长都触发）。
+    // - 用 scrollToItem 而不是 animateScrollToItem：流式期间 key 每几十毫秒变一次，
+    //   每次都重启一次滚动动画，动画互相打断，看起来反而卡；直接定位到底部即可
+    // - 用户正在往上翻阅读时不抢位置：只在「已在底部附近」或「刚发出消息」时跟随
     LaunchedEffect(state.messages.size, state.draft?.length) {
         val last = if (state.draft != null) state.messages.size else state.messages.lastIndex
-        if (last >= 0) listState.animateScrollToItem(last)
+        if (last < 0) return@LaunchedEffect
+        val visibleLast = listState.layoutInfo.visibleItemsInfo.lastOrNull()
+        val follow = pinToBottom ||
+            visibleLast == null ||
+            visibleLast.index >= listState.layoutInfo.totalItemsCount - 2
+        if (follow) {
+            pinToBottom = false
+            listState.scrollToItem(last)
+        }
     }
 
     // 存入题库弹窗：非空 = 打开（question->answer 的一轮问答）
@@ -216,40 +249,19 @@ fun ChatScreen(vm: ChatViewModel) {
             if (state.messages.isEmpty() && state.draft == null) {
                 EmptyChat(Modifier.weight(1f))
             } else {
-                LazyColumn(
-                    state = listState,
+                // 消息列表单独成组件：state 里 generating / savedToBank / error 等字段变化时
+                // 本函数仍会重组，但这里的入参（messages / draft / userQuestionAt 的引用）没变
+                // → 整个列表直接跳过，不再重跑 LazyColumn 的构建
+                ChatMessageList(
+                    messages = state.messages,
+                    draft = state.draft,
+                    userQuestionAt = userQuestionAt,
+                    listState = listState,
+                    onSaveToBank = { question, answer -> saveDraft = SaveDraft(question, answer) },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    itemsIndexed(state.messages, key = { _, m -> "m${m.id}" }) { i, msg ->
-                        // AI 回复往前找它对应的用户问题（存题库用）
-                        val question =
-                            if (msg.role == ChatRole.ASSISTANT) {
-                                state.messages.take(i).lastOrNull { it.role == ChatRole.USER }?.content
-                            } else {
-                                null
-                            }
-                        MessageItem(
-                            msg,
-                            generating = false,
-                            question = question,
-                            onSaveToBank = {
-                                if (question != null) saveDraft = SaveDraft(question, msg.content)
-                            },
-                        )
-                    }
-                    if (state.draft != null) {
-                        item(key = "draft") {
-                            MessageItem(
-                                ChatMessage(id = -1, role = ChatRole.ASSISTANT, content = state.draft.orEmpty()),
-                                generating = true,
-                            )
-                        }
-                    }
-                }
+                )
             }
 
             when (val st = voiceStatus) {
@@ -308,6 +320,8 @@ fun ChatScreen(vm: ChatViewModel) {
                 onSend = {
                     vm.dispatch(ChatIntent.SendMessage(input))
                     input = ""
+                    // 自己发的消息一定要看到：即使此前往上翻过历史，这一轮也跟到底部
+                    pinToBottom = true
                 },
                 onStop = { vm.dispatch(ChatIntent.StopGenerating) },
             )
@@ -347,6 +361,49 @@ fun ChatScreen(vm: ChatViewModel) {
             },
             onDismiss = { saveDraft = null },
         )
+    }
+}
+
+/**
+ * 消息列表：正式消息 + 流式草稿。
+ *
+ * 单独成组件是为了收窄重组作用域 —— 它只依赖 messages / draft / 预计算好的
+ * [userQuestionAt]，与 generating、savedToBank、语音状态、下载进度这些字段解耦：
+ * 后者变化时本组件入参引用不变，直接跳过组合。
+ */
+@Composable
+private fun ChatMessageList(
+    messages: List<ChatMessage>,
+    draft: String?,
+    userQuestionAt: List<String?>,
+    listState: LazyListState,
+    onSaveToBank: (question: String, answer: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        itemsIndexed(messages, key = { _, m -> "m${m.id}" }) { i, msg ->
+            // 对应的用户问题在外面一次扫描算好（原来是 take(i) + 线性扫描，整表 O(n²)）
+            val question = userQuestionAt.getOrNull(i)
+            MessageItem(
+                msg,
+                generating = false,
+                question = question,
+                onSaveToBank = { if (question != null) onSaveToBank(question, msg.content) },
+            )
+        }
+        if (draft != null) {
+            item(key = "draft") {
+                MessageItem(
+                    ChatMessage(id = -1, role = ChatRole.ASSISTANT, content = draft),
+                    generating = true,
+                )
+            }
+        }
     }
 }
 

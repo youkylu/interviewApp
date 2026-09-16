@@ -4,6 +4,7 @@ import com.interview.app.core.mvi.MviViewModel
 import com.interview.app.core.mvi.NoEffect
 import com.interview.app.core.mvi.UiIntent
 import com.interview.app.core.mvi.UiState
+import com.interview.app.core.platform.currentTimeMillis
 import com.interview.app.domain.model.ChatMessage
 import com.interview.app.domain.model.ChatRole
 import com.interview.app.domain.model.ChatSettings
@@ -71,6 +72,13 @@ sealed interface ChatIntent : UiIntent {
     data object ConsumeError : ChatIntent
     data object ConsumeSavedToBank : ChatIntent
 }
+
+/**
+ * 流式输出的 UI 上报间隔（毫秒）。token 的到达频率远高于屏幕刷新率，逐个 setState 会让
+ * 整个对话页（含草稿那条 Markdown 的重新解析 + 重新排版）每个 token 重组一次。
+ * 按时间片合并上报，流式结束时补一次 flush 保证内容完整。
+ */
+private const val DRAFT_FLUSH_INTERVAL_MS = 60L
 
 /**
  * AI 对话页的编排层（MVI）：
@@ -141,13 +149,24 @@ class ChatViewModel(
             var draft = ""
             var usedOnDevice = currentState.settings.source == ChatSource.ON_DEVICE
             setState { copy(draft = "") }
+
+            // 流式增量按时间片合并上报。原来每个 token 一次 setState，会连带「草稿那条
+            // Markdown 重新解析 + 重新排版」每 token 各跑一遍；节流后 UI 侧频率降到
+            // ~16 次/秒。结束时由下面的 flushDraft() 补一次，保证尾部内容不丢。
+            var lastFlushAt = currentTimeMillis()
+            val flushDraft: () -> Unit = { setState { copy(draft = draft) } }
+            val onDelta: (String) -> Unit = { delta ->
+                draft += delta
+                val now = currentTimeMillis()
+                if (now - lastFlushAt >= DRAFT_FLUSH_INTERVAL_MS) {
+                    lastFlushAt = now
+                    flushDraft()
+                }
+            }
+
             try {
                 try {
-                    streamFrom(if (usedOnDevice) onDeviceEngine else remoteEngine, history) {
-                        delta ->
-                        draft += delta
-                        setState { copy(draft = draft) }
-                    }
+                    streamFrom(if (usedOnDevice) onDeviceEngine else remoteEngine, history, onDelta)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (primaryError: Throwable) {
@@ -166,12 +185,9 @@ class ChatViewModel(
                         onDeviceController.load(s.onDeviceModelPath, s.temperature, s.maxTokens)
                         setState { copy(onDeviceLoaded = true) }
                     }
-                    streamFrom(if (usedOnDevice) onDeviceEngine else remoteEngine, history) {
-                        delta ->
-                        draft += delta
-                        setState { copy(draft = draft) }
-                    }
+                    streamFrom(if (usedOnDevice) onDeviceEngine else remoteEngine, history, onDelta)
                 }
+                flushDraft()
                 finishDraft(draft, fromOnDevice = usedOnDevice)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // 用户点了停止：已生成的半截内容照样保留落库
