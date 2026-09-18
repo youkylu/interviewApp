@@ -2,8 +2,11 @@ package com.interview.app.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -115,7 +118,23 @@ fun App() {
                 derivedStateOf { imeInsets.getBottom(density) > 0 }
             }
 
+            // 壳层**不负责顶部内边距**：五个页面各自都带 TopAppBar，而 TopAppBar 会自己
+            // 应用一次状态栏内边距。若壳层按 Scaffold 默认值（systemBars）再算一遍，状态栏
+            // 高度就被叠加两次 —— 表现为「顶栏标题上方凭空多出一条状态栏高度的空白」。
+            // 所以这里剔除 Top 侧，只保留左右（横屏 / 刘海）与 Bottom。
+            //
+            // Bottom 必须留着：有底栏时 Scaffold 取的是底栏高度本身（其中已含导航栏内边距），
+            // 无底栏的二级页（列表 / 详情）则取导航栏高度 —— 两种情况壳层都得给。
+            //
+            // WindowInsets.systemBars 的 getter 与下面的 WindowInsets.ime 一样是 @Composable
+            // （@NonRestartableComposable），不能写进 remember 的 lambda，必须先取对象再进去。
+            val systemBars = WindowInsets.systemBars
+            val shellContentInsets = remember(systemBars) {
+                systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+            }
+
             Scaffold(
+                contentWindowInsets = shellContentInsets,
                 bottomBar = {
                     if (isTopLevel && !imeVisible) {
                         Column {

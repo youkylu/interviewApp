@@ -71,6 +71,14 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - **`MarkdownText` 是自写的 GFM 子集渲染器，不支持表格**：支持标题/段落/有序无序列表/围栏代码块/行内代码/粗体斜体删除线/引用/分割线/链接。写题库答案**禁止用表格**（会落到 else 分支被逐子节点渲染成一堆散行），对比改用列表。
 - **自绘图标套路**（`AppIcons.kt`，不引 material-icons-extended）：圆用两段半圆弧拼（起终点相距 2r，`A r r 0 0 1` 各画半个）、连线用矩形，所有子路径**同向（顺时针）**绘制靠 NonZero 求并集。目视验证：`qlmanage -t` 在沙箱下失败，改用**无头 Chrome** 截图再看（`--headless=new --screenshot=… file:///x.svg`，SVG 里 width/height 写 240 + viewBox `0 0 24 24` 即 10 倍放大）。
 
+## 系统内边距（inset）所有权（2026-09-18）
+**双层 Scaffold**：`App.kt` 的壳层只管底栏；5 个页面各自有 Scaffold + TopAppBar。material3 的 `ScaffoldLayout` 公式是 `top = 无 topBar 时取 insets.top，否则取 topBarHeight`、`bottom = 有 bottomBar 时取底栏高度，否则取 insets.bottom`，且 **Scaffold 自身从不消费内边距**（`consumeWindowInsets` 只是 KDoc 引用）。
+- **顶部只能有一层管**：TopAppBar 默认 `windowInsets = TopAppBarDefaults.windowInsets`（= `systemBars.only(Horizontal+Top)`）并在内部 `windowInsetsPadding`。壳层若按 Scaffold 默认的 `systemBars` 再算一遍 ⇒ 状态栏被叠两次，标题上方凭空多一条状态栏高度的空白。**壳层已设 `contentWindowInsets = systemBars.only(Horizontal + Bottom)`**（只剔 Top）。
+- targetSdk 37 ⇒ Android 15+ 强制 edge-to-edge，这些内边距都非 0，必须当真实值处理（本地主题 `Theme.Material.Light.NoActionBar`，`MainActivity` 未调 `enableEdgeToEdge`，但系统强制）。
+- **已知遗留**：内层 Scaffold 用默认 `systemBars`，其 content 会**再加一次**底部导航栏高度（滚动末尾多一截空白；横屏左右同理），并让二级页的 FAB 高出一个导航栏高度。彻底修法是内层也写 `contentWindowInsets = WindowInsets(0,0,0,0)`（聊天页已经这么写），尚未逐个验证。
+- **不要用 `Modifier.consumeWindowInsets(padding)` 交给 NavHost 统一扣减**：键盘弹出时壳层 `padding.bottom = 导航栏高度`，被消费后 `WindowInsets.safeDrawing` 的 bottom 被多扣这截 ⇒ 聊天输入栏下缘被键盘盖住（IME inset 本身已含导航栏区域）。
+- 查证内边距行为的方法：从 gradle 缓存取 `material3-android-*-sources.jar` / `foundation-layout-android-*-sources.jar` 读 `Scaffold.kt`、`AppBar.kt`、`WindowInsets.kt`（注意 sources jar 有 `samples-sources` 与普通两种，别取错）。
+
 ## 视觉层（2026-09-18 重构完成）
 `core/ui/src/commonMain/kotlin/com/interview/app/ui/theme/` 是**全 App 唯一主题装配点**，页面里**不应再出现** `Color(0xFF…)` 与 `RoundedCornerShape(12.dp)` 这类字面量：
 - `AppTokens.kt` — `AppSpacing`(8 档) / `AppRadius`(tiny6/small10/card14/cardLarge18/sheet24 + `concentric(outer,padding)` 公式) / `AppSizes`(minTouchTarget 44 / minTouchTargetCompact 40 / 图标) / `AppMotion`(standard ζ1.0·k700、sheet ζ0.8·k900、press ζ1.0·k2200、pressScale 0.96、enter220/exit150，另有泛型版 `standardAs()/sheetAs()` 供颜色动画用)。
