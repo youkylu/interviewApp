@@ -1,0 +1,242 @@
+[
+  {
+    "category": "git",
+    "key": "git-001",
+    "title": "Git 和 SVN 的核心区别是什么？",
+    "summary": "Git 是分布式版本控制，每个克隆都带完整历史；SVN 是集中式，历史只存在于中央服务器。",
+    "content": "请说明 Git 与 SVN 在设计模型上的核心差异，以及这些差异带来的实际影响。",
+    "answer": "**一句话**：Git 是**分布式**版本控制系统，每一个克隆都包含完整的提交历史，绝大多数操作在本地完成；SVN 是**集中式**的，只有中央服务器保存完整历史，本地只是一份工作副本。\n\n- **提交与离线能力**：Git 的 `commit`、`log`、`diff`、`branch`、`merge` 全部在本地执行，断网也能正常开发；SVN 的提交、看历史、建分支都必须连服务器。\n- **数据完整性**：Git 以内容寻址——每个对象用 SHA-1 哈希标识，提交一旦生成就是不可变对象，历史很难被悄悄篡改；SVN 用自增版本号，历史是服务器上的一条线。\n- **分支成本**：Git 的分支只是一个约 41 字节的引用文件，创建和切换是毫秒级，因此能支撑「每个需求开一个分支」的工作流；SVN 的分支是目录拷贝，成本高，团队往往不敢多开分支。\n- **合并能力**：Git 存的是快照构成的有向无环图，合并时能找到公共祖先做三方合并，能准确识别「谁改了什么」；SVN 以文件差异为基础，合并时更容易丢改动。\n- **权限粒度**：SVN 可以做到目录级细粒度权限，适合强管控场景；Git 的权限基本是仓库级的。\n\n```bash\ngit clone https://example.com/repo.git   # 拿到的是一份含全部历史的完整仓库\ngit log --oneline                        # 断网也能看全部历史\n```\n\n**加分点**：「分布式」不等于不需要中央仓库。工程上仍然会有 GitHub/GitLab 这样的**约定中心**，但它在技术上不是单点——每个人手里都是完整备份，服务器挂了可以从任意一个克隆恢复。这也是 Linux 内核这种超大型项目能采用去中心化协作的原因。"
+  },
+  {
+    "category": "git",
+    "key": "git-002",
+    "title": "Git 的工作区、暂存区和版本库是什么？文件状态怎么流转？",
+    "summary": "工作区改文件、暂存区挑内容、版本库存提交；三者构成 add / commit 的两段式提交模型。",
+    "content": "请解释 Git 的三个区域，以及一个文件从被修改到被提交，中间经历了哪些状态。",
+    "answer": "**一句话**：Git 用**工作区 → 暂存区（Index/Stage）→ 本地版本库**三段式管理改动，`git add` 把工作区内容快照进暂存区，`git commit` 把暂存区内容固化成一次提交。\n\n- **工作区（Working Directory）**：你能直接编辑的那份文件，属于「已修改（modified）」。\n- **暂存区（Staging Area / Index）**：一个二进制索引文件 `.git/index`，记录「下一次提交要包含哪些内容的哪些版本」。`add` 之后文件进入「已暂存（staged）」。\n- **本地版本库（.git 目录）**：提交后的对象（blob / tree / commit）永久存进来，状态是「已提交（committed）」。\n- **远程仓库**：`git push` 把本地分支的提交同步过去，与之对应还有「未跟踪（untracked）」状态——新文件除非被 `add`，否则不参与任何提交。\n\n```bash\ngit status            # 看每个文件处在哪个状态\ngit add a.txt         # 把当前内容放进暂存区\ngit add -p            # 只挑选部分改动进暂存区（把一次提交拆细）\ngit commit -m \"feat: xx\"\n```\n\n**加分点**：暂存区是 Git 相对 SVN 最有价值的差异之一——它让「一次提交只做一件事」变得可行。面试常追问「改了 3 个文件但只想提交其中 2 个」：`git add file1 file2` 后 commit 即可；如果只想提交同一个文件里的部分改动，用 `git add -p` 交互式挑选。"
+  },
+  {
+    "category": "git",
+    "key": "git-003",
+    "title": "git fetch、git pull 和 git pull --rebase 有什么区别？",
+    "summary": "fetch 只更新远端跟踪分支不动工作区；pull = fetch + merge；pull --rebase = fetch + rebase。",
+    "content": "请说明 git fetch 与 git pull 的区别，以及 git pull --rebase 解决了什么问题。",
+    "answer": "**一句话**：`git fetch` 只把远端的提交下载到本地的**远端跟踪分支**（如 `origin/main`），不影响你的工作区；`git pull` 等价于 `git fetch` + `git merge origin/main`；`git pull --rebase` 等价于 `git fetch` + `git rebase origin/main`。\n\n- **fetch 是安全的**：它只更新 `refs/remotes/*`，不改你任何本地分支，也不动工作区文件。看完 `git log origin/main` 再决定合并还是变基。\n- **pull 会产生合并提交**：如果本地有提交、远端也有新提交，`pull` 默认会生成一个 merge commit（还可以差出一个「Merge branch 'main' of ...」的噪音提交）。\n- **pull --rebase 保持线性历史**：它先把你的本地提交「摘下来」，把分支指向远端最新，再逐个重新应用你的提交；历史变成一条直线，没有多余的合并节点。\n\n```bash\ngit fetch origin                 # 只看不合并\ngit log --oneline HEAD..origin/main   # 远端比我多了哪些提交\ngit diff HEAD origin/main             # 差异是什么\ngit pull --rebase origin main\n```\n\n**加分点**：团队里推荐 `git config --global pull.rebase true`，把默认 pull 行为改成 rebase，避免随手一个 pull 就在主干上留下合并节点。注意 rebase 会重写你自己的提交哈希，所以**只对还没推送的本地提交做**。"
+  },
+  {
+    "category": "git",
+    "key": "git-004",
+    "title": "git merge 和 git rebase 的区别？各自适用什么场景？",
+    "summary": "merge 保留真实分叉并生成合并提交；rebase 把提交按顺序接到目标分支顶端，得到线性历史。",
+    "content": "请对比 merge 与 rebase 的原理、历史形态，并说明在团队协作中分别什么时候用。",
+    "answer": "**一句话**：`merge` 是「合并两条历史」，保留分叉并生成一个合并提交；`rebase` 是「重新定义基线」，把你的提交逐个重新应用到目标分支顶部，得到一个没有分叉的线性历史。\n\n- **历史形态**：merge 保留了真实的开发过程（谁在什么时候基于什么分叉），DAG 有分叉；rebase 重写了提交，历史是一条直线，`git log` 更好读。\n- **提交哈希**：merge 不改变已有提交；rebase 会为每个被搬移的提交生成**新的哈希**，等于重写了历史。\n- **冲突处理**：merge 只在合并那一刻一次性解决冲突；rebase 可能对每个被重放的提交都停下让你解决冲突（可用 `git rebase --continue` / `--skip` / `--abort` 控制）。\n- **适用场景**：主干（main）合并特性分支用 **merge**，保留发布脉络；个人特性分支在推送前同步主干，用 **rebase** 把零碎提交整理到最新基线上。\n- **黄金法则**：**绝不要 rebase 已经推送到共享分支的提交**。别人可能已经基于那些旧提交工作，重写后他们的历史会分叉出两份，越改越乱。\n\n```bash\ngit switch feature\ngit rebase main              # 把 feature 的提交接到 main 最新之上\ngit switch main\ngit merge --no-ff feature    # 主干上保留一个显式的合并提交\n```\n\n**加分点**：面试常追问「rebase 冲突了怎么办」——解决冲突后 `git add` 再 `git rebase --continue`；想放弃就 `git rebase --abort` 回到操作前。如果已经误推了，只能用 `git push --force-with-lease`（比 `--force` 安全，会检查远端是否被别人改动过）。"
+  },
+  {
+    "category": "git",
+    "key": "git-005",
+    "title": "fast-forward 合并和非快进合并（--no-ff）有什么区别？",
+    "summary": "快进只是把分支指针前移、不产生合并提交；--no-ff 强制生成一个合并提交以保留分支痕迹。",
+    "content": "什么是 fast-forward 合并？什么情况下会发生？--no-ff 又解决了什么问题？",
+    "answer": "**一句话**：当目标分支从分叉点之后没有任何新提交时，合并只需把指针前移，这叫**快进（fast-forward）**；`--no-ff` 则强制生成一个合并提交，即使本来可以快进。\n\n- **发生条件**：`main` 在 `feature` 分出去之后没有新提交，即 `feature` 是 `main` 的直接后代。此时 Git 无需做任何内容合并，把 `main` 指针移到 `feature` 顶端即可。\n- **快进的问题**：分支的创建与合并痕迹消失了——`git log` 上看不出「这块功能是作为一个分支整体开发的」，回滚时也没法一键撤销整个分支。\n- **--no-ff 的价值**：留下一个 merge commit，天然形成一个「功能边界」，`git log --graph` 能看清每次合并的来龙去脉，回滚只需 `git revert -m 1 <merge-commit>`。\n- **--ff-only**：反过来，要求「必须能快进才允许合并」，适合用来保证主干线性、拒绝意外的合并提交。\n\n```bash\ngit merge feature            # 能快进就快进\ngit merge --no-ff feature    # 始终生成合并提交\ngit merge --ff-only feature  # 不能快进就直接报错\n```\n\n**加分点**：GitLab/GitHub 上的 Merge Request 默认就是 `--no-ff`（或 squash 后生成一个提交），因为代码评审需要一个明确的「这次合并对应哪个 MR」的锚点。而用 rebase 工作流的团队会选择 `--ff-only`，两者是互斥的历史审美。"
+  },
+  {
+    "category": "git",
+    "key": "git-006",
+    "title": "合并冲突是怎么产生的？如何正确解决？",
+    "summary": "同一文件的同一区域被两条分支分别修改，Git 无法自动判定保留哪份，就产生冲突。",
+    "content": "请解释合并冲突的成因、冲突标记的含义，以及标准的解决流程和常见坑。",
+    "answer": "**一句话**：合并时如果**同一个文件的相邻区域**被两条分支分别改过，Git 无法自动决定保留哪一份，就会停下来把冲突交给人手解决。\n\n- **冲突标记的含义**：\n\n```text\n<<<<<<< HEAD\n当前分支的版本\n=======\n被合并分支的版本\n>>>>>>> feature\n```\n\n- **标准解决流程**：编辑文件保留正确内容并**删掉三行标记** → `git add <文件>` 标记为已解决 → `git commit`（merge 场景）或 `git rebase --continue`（rebase 场景）。\n- **善用工具**：`git status` 会列出 unmerged 文件；`git diff` 显示冲突细节；`git checkout --ours <file>` 取当前分支版本，`--theirs` 取对方版本（rebase 时两者的含义是反的，容易踩坑）。\n- **想放弃**：merge 用 `git merge --abort`，rebase 用 `git rebase --abort`，都能干净回退到冲突前。\n- **预防**：小步提交、频繁同步主干、按功能拆分文件、团队统一格式化规则（避免纯格式差异引发冲突）。\n\n**加分点**：`git rerere`（reuse recorded resolution）会记住你解决过的冲突，同一冲突再次出现时自动套用，长期维护的分支很值得开。另外面试常问「冲突时 `--ours/--theirs` 到底是谁」——**在 merge 中 ours 是当前所在分支，在 rebase 中 ours 是被 rebase 到的目标分支**，因为 rebase 会先切到目标分支再重放你的提交。"
+  },
+  {
+    "category": "git",
+    "key": "git-007",
+    "title": "git reset 的 --soft、--mixed、--hard 有什么区别？",
+    "summary": "三者都移动 HEAD 指针，区别在于是否重置暂存区、是否重置工作区。",
+    "content": "请说明 git reset 三种模式对 HEAD、暂存区、工作区的影响，并给出典型使用场景。",
+    "answer": "**一句话**：三者的共同点是「把当前分支指针移动到某个提交」，区别只在于**是否连带重置暂存区、是否覆盖工作区**：`--soft` 两个都不动，`--mixed` 重置暂存区，`--hard` 两个都重置。\n\n- **--soft**：只移动 HEAD 与分支指针，目标提交之后的改动**原样留在暂存区**，等于「撤掉提交但不撤改动」。适合把最近几次零碎提交合并成一个。\n- **--mixed（默认）**：移动指针并重置暂存区，改动退回工作区，变成「已修改但未暂存」。适合重新挑选这次要提交的内容。\n- **--hard**：移动指针、重置暂存区、并**用目标提交覆盖工作区**——未提交的改动会永久丢失，执行前务必先 `git stash` 或确认工作区干净。\n- **记忆方式**：三个模式是逐级「更狠」的，记住最狠的 `--hard` 会动工作区，`--mixed` 比它少动一样（留下工作区），`--soft` 再少动一样（连暂存区也保留），就不会记混。\n\n```bash\ngit reset --soft HEAD~1       # 撤销最后一次提交，改动仍在暂存区\ngit reset HEAD~2              # 撤销两次提交，改动退回工作区\ngit reset --hard origin/main  # 强制本地对齐远端（会丢本地改动，慎用）\ngit reset --hard <commit>     # 回到某个历史提交\n```\n\n**加分点**：`git reset` 会真正移动分支指针，所以只适合**还没推送**的本地提交；一旦推送过，应该改用 `git revert` 生成反向提交。另一个常考追问是「`--hard` 之后还能救回来吗」——只要那些内容曾经被提交或暂存过，就能用 `git reflog` 找到原提交并恢复；但从未 `add` 过的文件改动无法找回，这正是它危险的原因。"
+  },
+  {
+    "category": "git",
+    "key": "git-008",
+    "title": "git revert 和 git reset 有什么区别？",
+    "summary": "reset 是移动指针「抹掉」提交，revert 是新增一个反向提交来「抵消」它。",
+    "content": "请对比 revert 与 reset 对历史的影响，并说明什么时候必须用 revert。",
+    "answer": "**一句话**：`git reset` 通过移动分支指针让提交「看起来没发生过」，会改写历史；`git revert` 是**新增一个反向提交**去抵消目标提交的改动，历史只增不改。\n\n- **历史形态**：reset 之后那些提交从分支历史里消失了（仍留在 reflog 里）；revert 之后历史里会多出一条 `Revert \"xxx\"` 的提交，原提交仍在。\n- **是否改写历史**：reset 会改变已有提交的可达性，等效于重写；revert 完全不动已有提交，天然安全。\n- **共享分支的铁律**：**已经推送到共享分支的提交必须用 revert 撤销**。因为别人已经拉到了那些提交，reset + force push 会让他们的历史和远端分叉，下次 pull 就是灾难。\n- **回滚范围**：`revert` 默认一次只能反向应用一个提交；要回滚一段连续提交，用区间写法或反向逐个 revert。\n\n```bash\ngit revert <commit>            # 生成一个反向提交\ngit revert HEAD                # 撤销最近一次提交\ngit revert --no-commit A^..B   # 回滚一段区间但不自动提交，方便合并成一次\ngit revert -m 1 <merge-commit> # 撤销一个合并提交，-m 1 表示保留第一父（主干）那条线\n```\n\n**加分点**：reset 适合「本地还没推的提交」，revert 适合「已经推上去的提交」。面试高频追问「怎么撤销一个 merge commit」——必须带 `-m` 指定保留哪一侧的父提交，否则 Git 不知道你想把代码变回哪条线，而且撤销合并后再想重新合并同一个分支，需要先 revert 掉那次 revert。"
+  },
+  {
+    "category": "git",
+    "key": "git-009",
+    "title": "已经 push 到远端的提交，怎么正确撤销？",
+    "summary": "首选 revert 生成反向提交；只有在自己独占的分支上才考虑 reset + force-with-lease。",
+    "content": "线上出了一个错误提交并且已经推到远端了，你会怎么处理？请说明不同方案的风险。",
+    "answer": "**一句话**：**已经推送的提交一律优先用 `git revert`**，它生成一条反向提交、不改写历史；只有当分支是你独占的（没有别人拉过）时才考虑 `reset` + `--force-with-lease`。\n\n- **方案一：revert（推荐）**：撤销内容但保留历史，别人拉取时不会冲突。坏处是历史里多了一条 revert 提交，且如果随后想重新提交同样内容，需要先把那次 revert revert 回来。\n\n```bash\ngit revert <bad-commit>\ngit push origin main\n```\n\n- **方案二：reset + 强推（高风险）**：历史干净，但对所有已拉取该分支的人都是破坏性的。必须满足两个前提：分支只有你在用；推送时用 `--force-with-lease` 而不是 `--force`。\n\n```bash\ngit reset --hard <good-commit>\ngit push --force-with-lease origin main\n```\n\n- **为什么用 --force-with-lease**：它会在推送前检查远端的实际内容是否仍是你上次看到的那份。如果期间有人推了新提交，推送会被拒绝，从而避免覆盖同事的工作；`--force` 不看这些，会直接覆盖。\n- **如果确实需要强推**：提前在群里通知，并给出新的提交哈希，让大家用 `git fetch && git reset --hard origin/main` 重新对齐。\n- **如果敏感信息被推上去了**：撤销提交不够，还必须**轮换密钥**，并用 `filter-repo`/BFG 把历史里的对象彻底清除后重写远端。\n\n**加分点**：面试官真正想听的是「你有没有意识到共享历史的不可变性」。加分回答：对主干推荐配**分支保护 + 禁止 force push**，从机制上避免误强推；发布回滚则走 `git revert` 或直接部署上一个 tag 的产物。"
+  },
+  {
+    "category": "git",
+    "key": "git-010",
+    "title": "git checkout、git switch 和 git restore 有什么区别？",
+    "summary": "checkout 一职多能（切分支 + 还原文件），2.23 起拆成语义单一的 switch 和 restore。",
+    "content": "Git 2.23 引入 switch 和 restore 的原因是什么？它们与 checkout 的对应关系如何？",
+    "answer": "**一句话**：`git checkout` 同时承担「切换分支」和「还原文件」两件完全不同的事，容易误操作；Git 2.23 起把它拆成语义单一的 `git switch`（只管切分支）和 `git restore`（只管还原文件）。\n\n- **对应关系**：\n\n```bash\n# 老写法 -> 新写法\ngit checkout main             ->  git switch main\ngit checkout -b feat          ->  git switch -c feat\ngit checkout -- a.txt         ->  git restore a.txt            # 丢弃工作区改动\ngit checkout HEAD -- a.txt    ->  git restore --source=HEAD -- a.txt\ngit checkout <commit> -- a.txt ->  git restore --source=<commit> -- a.txt\ngit restore --staged a.txt    ->  取消暂存（对应老写法 git reset HEAD a.txt）\n```\n\n- **checkout 的隐患**：`git checkout a.txt` 在不同参数下行为完全不同——可能切分支，也可能**静默丢弃**工作区改动，这是新手最常见的「代码没了」事故来源。\n- **restore 的默认行为**：`git restore a.txt` 默认从暂存区恢复工作区。想从某个历史提交恢复要显式写 `--source=<commit>`。丢弃未提交改动是不可逆的，操作前建议 `git stash`。\n- **兼容性**：`checkout` 依然保留且不会被移除，老脚本照常工作；新项目建议一律用 `switch` / `restore`。\n\n**加分点**：真正值得记的不是命令名，而是它们背后的三个区域。`restore --staged` 只动暂存区、`restore` 只动工作区，搞清「改动目前在哪个区域」，任何撤销操作都能自己推导出来。这也是面试里区分「背命令」和「懂模型」的经典问题。"
+  },
+  {
+    "category": "git",
+    "key": "git-011",
+    "title": "什么是 detached HEAD（游离头指针）？怎么处理？",
+    "summary": "HEAD 直接指向某个提交而非分支时处于游离状态，此时提交不属于任何分支，切走就可能丢失。",
+    "content": "请解释 detached HEAD 的产生原因、风险，以及如何保存或恢复其中的提交。",
+    "answer": "**一句话**：正常情况下 `HEAD` 指向一个分支、分支指向某个提交；当 `HEAD` **直接指向某个提交**（而不是分支）时，就进入了 detached HEAD 状态，此时的提交不属于任何分支。\n\n- **常见触发方式**：`git checkout <commit>`、`git checkout <tag>`、`git rebase` 过程中、`git bisect` 过程中。\n- **风险**：在这个状态下 `git commit` 产生的提交没有任何分支指向它。一旦 `git switch main` 离开，这些提交就变成不可达对象，只能靠 `git reflog` 找回，最终会被 `gc` 回收。\n- **如何在游离状态下安全提交**：先建一个分支再提交，是最稳妥的做法。\n\n```bash\ngit switch --detach v1.2.0        # 主动进入游离状态查看某个标签\ngit switch -c fix-from-v1.2       # 在当前位置创建分支，把提交挂上去\n```\n\n- **已经提交了才想起要救**：用 reflog 找到那个提交，再给它建分支。\n\n```bash\ngit reflog                     # 找到游离状态下那次提交的哈希\ngit switch -c rescue <commit>  # 或者 git branch rescue <commit>\n```\n\n**加分点**：面试常追问「`git checkout <tag>` 为什么是游离状态」——因为标签是指向提交的**不可变引用**，不能像分支那样随提交前移，Git 只能让 HEAD 直接指向提交。同理，`git rebase` 期间进入游离状态是正常中间态，不是出错。"
+  },
+  {
+    "category": "git",
+    "key": "git-012",
+    "title": "git stash 的用法和原理是什么？如何恢复被 stash 的内容？",
+    "summary": "stash 把工作区与暂存区的未提交改动存成特殊提交并复位工作区，可随时取出。",
+    "content": "请说明 git stash 的作用与原理，列出常用子命令，并说明如何安全地恢复与清理。",
+    "answer": "**一句话**：`git stash` 把**工作区和暂存区里尚未提交的改动**打包保存在栈里，然后把工作区复位到 HEAD 的干净状态，让你能临时切分支处理别的事，之后再取回来。\n\n- **原理**：每次 stash 实际上会创建两个（或三个）提交对象——一个记录工作区快照、一个记录暂存区快照，然后把它们挂在 `refs/stash` 这个栈上。所以 stash 的内容是被 Git 正常管理的对象，不容易丢。\n- **常用子命令**：\n\n```bash\ngit stash                     # 保存改动并复位工作区（默认不含未跟踪文件）\ngit stash -u                  # -u/--include-untracked 连未跟踪的新文件一起存\ngit stash -a                  # 连被忽略的文件也一起存（少用）\ngit stash -m \"调试用临时改动\"   # 加说明，stash list 时好认\ngit stash list                # 查看栈里所有条目\ngit stash show -p stash@{1}   # 看某个条目的具体 diff\n```\n\n- **恢复方式**：\n\n```bash\ngit stash pop                 # 取出栈顶并从栈里删除\ngit stash apply stash@{2}     # 取出指定条目但保留在栈里\ngit stash branch fix stash@{0} # 以该条目的基线新建分支再应用，冲突最干净\n```\n\n- **清理**：`git stash drop stash@{1}` 删除单条，`git stash clear` 清空整个栈。\n\n**加分点**：stash 不是分支的替代品。它不能跨多次提交累积，也不适合长期保存工作——超过一天的工作量应该开分支提交。另外「stash 之后又想在里面接着改」时推荐 `git stash branch`，它会从 stash 创建时所在的提交拉出分支，避免基线漂移带来的冲突。若误 `drop` 了，仍可用 `git fsck --unreachable` 找到悬空对象恢复。"
+  },
+  {
+    "category": "git",
+    "key": "git-013",
+    "title": "git cherry-pick 是什么？适用什么场景？",
+    "summary": "把其他分支上的某几个提交单独复制到当前分支，生成内容相同但哈希不同的新提交。",
+    "content": "请解释 cherry-pick 的原理、典型使用场景，以及它的潜在风险和注意事项。",
+    "answer": "**一句话**：`git cherry-pick` 把指定提交的**改动内容**在另一个分支上重新应用一遍，生成一个内容相同但提交哈希不同的新提交。\n\n- **原理**：它取目标提交与其父提交的差异，在当前 HEAD 上做三方合并后提交。因为父提交不同，新提交的哈希必然与原提交不同——这是**复制**而不是**移动**。\n- **典型场景**：把已在 `main` 修好的紧急 bug 提交，同步到 `release-1.x` 维护分支；把误提到错误分支的提交挪到正确分支；从别人的特性分支只挑一个需要的提交。\n\n```bash\ngit cherry-pick <commit>              # 挑选一个提交\ngit cherry-pick A..B                  # 挑选一段区间（不含 A）\ngit cherry-pick A^..B                 # 含 A 的区间\ngit cherry-pick -x <commit>           # 在提交信息里追加 (cherry picked from ...)\ngit cherry-pick --continue / --abort / --skip\n```\n\n- **风险**：cherry-pick 产生的是**内容重复**的两个提交。如果之后又用 merge 把原分支合进来，Git 可能因为「改动已经存在」而报冲突或产生空提交；同一个修复在两个分支上各自演化，也容易造成不一致。\n- **最佳实践**：优先用 merge/rebase 做分支间同步，cherry-pick 只用于「确实不能整分支合并」的补偿场景；重要修复建议在信息里写清来源提交，方便日后追溯。\n\n**加分点**：面试常问「cherry-pick 和 rebase 的区别」——rebase 是**整条分支**重新定基，cherry-pick 是**挑选个别提交**复制；rebase 之后原分支的提交被替换，cherry-pick 之后原提交仍然存在。另一个高频追问是「cherry-pick 后原来的提交还能不能一起合并进来」——可以，但要留意重复改动带来的冲突，通常用 `git rebase --skip` 或 `-X theirs` 处理。"
+  },
+  {
+    "category": "git",
+    "key": "git-014",
+    "title": "git rebase -i 交互式变基能做什么？怎么合并多个提交？",
+    "summary": "交互式变基可以重排、合并、拆分、修改、删除提交，是整理本地历史的瑞士军刀。",
+    "content": "请说明 git rebase -i 的常用指令（pick/squash/reword/edit/drop），并给出一套把零碎提交整理成一次提交的完整流程。",
+    "answer": "**一句话**：`git rebase -i <基点>` 打开一个提交清单编辑器，让你对从基点到 HEAD 之间的每个提交执行**重排、合并、改写信息、拆分、删除**等操作，是整理本地历史的瑞士军刀。\n\n- **常用指令**：\n\n```text\npick   保留该提交（可能被重排）\nreword 保留改动，但重新编辑提交信息\nedit   保留改动并在该提交处停下，允许修改内容或拆分提交\nsquash 把该提交合并进前一个提交，并合并两条提交信息\nfixup  同 squash，但丢弃本条提交信息（常用）\ndrop   删除该提交（连同改动）\nexec   在该位置执行一条 shell 命令（如跑测试）\n```\n\n- **把最近 3 次零碎提交合并成一个**：\n\n```bash\ngit rebase -i HEAD~3\n# 编辑器里把第一行保持 pick，后两行改成 fixup（或 squash）\n# 保存退出后，Git 会依次重放并合并，最终只剩一个提交\n```\n\n- **中途出问题**：冲突就解决后 `git add` + `git rebase --continue`；想跳过当前提交用 `--skip`；想完全放弃用 `--abort` 回到操作前。\n- **配合 edit 拆分提交**：在目标提交处 `edit`，然后 `git reset HEAD^` 把改动退回工作区，再用 `git add -p` 分次提交成多个原子提交。\n\n**加分点**：`rebase -i` 会**重写提交哈希**，所以铁律是「只整理还没推送的本地历史」。如果要对已推送的历史做清理，必须先确认没有其他人在用该分支，然后用 `--force-with-lease` 推送。另外合并提交时优先用 `fixup` 而不是 `squash`，可以省掉一次「三条信息拼一起」的编辑，也能避免无意义的提交信息噪音。"
+  },
+  {
+    "category": "git",
+    "key": "git-015",
+    "title": "如何修改最近一次提交？怎么修改更早的提交？",
+    "summary": "最近一次用 commit --amend；更早的提交需要用 rebase -i 标记 reword 或 edit。",
+    "content": "请说明 git commit --amend 的作用和注意事项，以及修改历史中更早提交的方法。",
+    "answer": "**一句话**：`git commit --amend` 用**当前暂存区的内容**替换掉最近一次提交（可同时改内容与提交信息）；要改更早的提交，必须用 `git rebase -i` 把它标记为 `reword` 或 `edit`。\n\n- **只改提交信息**：\n\n```bash\ngit commit --amend -m \"fix: 更准确的描述\"\ngit commit --amend            # 不带 -m 会打开编辑器修改原信息\n```\n\n- **补漏文件进最近一次提交**：\n\n```bash\ngit add forgotten.txt\ngit commit --amend --no-edit  # 保持原提交信息不变\n```\n\n- **修改更早的提交信息**：\n\n```bash\ngit rebase -i HEAD~5          # 把目标那行的 pick 改成 reword，保存后编辑信息\n```\n\n- **注意事项**：`--amend` 不是「修改」，而是**创建一个新提交并让分支指向它**，旧提交被丢弃。所以：\n  - 会**改变提交哈希**，已经推送的提交 amend 之后必须 `--force-with-lease` 强推；\n  - 共享分支上不要 amend 别人可能已经拉取的提交；\n  - 补救办法依然是 `git reflog` + `git reset --hard <旧哈希>`。\n\n**加分点**：面试常追问「amend 之后还能回到 amend 之前吗」——可以，用 `git reflog` 找到 amend 前的提交哈希，`git reset --hard` 回去。另外团队实践里推荐配合 `commit-msg` 这类 Git hook（或 commitlint）在提交时就校验格式，减少事后用 amend 补信息的需求。"
+  },
+  {
+    "category": "git",
+    "key": "git-016",
+    "title": "git reflog 是什么？怎么用它找回丢失的提交？",
+    "summary": "reflog 记录 HEAD 与分支引用的每一次移动，是找回 reset/rebase 误操作的最后一根救命绳。",
+    "content": "请解释 reflog 与 git log 的区别，并演示如何用 reflog 恢复被 reset 或 rebase 丢弃的提交。",
+    "answer": "**一句话**：`git reflog` 记录的是**本地仓库引用的移动历史**（HEAD 什么时候指到哪个提交），而 `git log` 展示的是**提交之间的父子关系**——前者是「操作流水」，后者是「内容历史」。\n\n- **关键差异**：`git log` 只看当前分支可达的提交，被 reset 丢掉的提交从 log 里消失了，但 reflog 里仍然留着它的哈希。reflog 是**纯本地**的，不会随 push/pull 同步，默认保留 90 天（不可达对象 30 天）。\n- **典型救援流程**：\n\n```bash\ngit reflog                       # 例：a1b2c3d HEAD@{3}: commit: xxx\ngit show a1b2c3d                 # 确认这就是要找的提交\ngit reset --hard a1b2c3d         # 把分支指回去\n# 或者更安全：先建个分支挂住它\ngit branch rescue a1b2c3d\n```\n\n- **误删分支也能救**：分支被删后其提交仍可能在 reflog 里，用 `git reflog show <branch>` 或 `git fsck --unreachable` 找回来。\n- **reset、rebase、amend、cherry-pick、切分支**都会写 reflog，所以「刚做错什么操作」到 reflog 里一查就知道。\n\n**加分点**：面试里把 reflog 讲成「Git 的撤销历史」是加分项——它证明了「Git 里几乎没有真正丢失的提交，前提是它曾进入过对象库」。反过来也要知道它的边界：**从未 `git add` 过的文件改动不在对象库里，reflog 救不回来**；reflog 也只在本地有效，换台机器就没了。"
+  },
+  {
+    "category": "git",
+    "key": "git-017",
+    "title": "Git 的分支本质上是什么？为什么创建分支这么快？",
+    "summary": "分支只是一个指向提交的 41 字节引用文件（可变指针），创建和切换只是读写小文件。",
+    "content": "请从 Git 的存储结构解释「分支只是一个指针」，并说明它与 SVN 分支成本差异的根源。",
+    "answer": "**一句话**：分支本质上只是一个**指向某个提交的、可移动的引用**——在 `.git/refs/heads/` 下保存为一个包含 40 位十六进制哈希加换行的文件，所以创建分支几乎零成本。\n\n- **结构关系**：`HEAD` 指向当前分支 → 分支文件里存着某个 commit 的哈希 → commit 指向一棵 tree（目录快照）→ tree 指向 blob（文件内容）。链条上任何一环都是不可变对象，只有「分支」这个引用是可变的。\n- **创建分支就是写一个小文件**：\n\n```bash\ngit branch feature      # 在 .git/refs/heads/feature 里写入当前提交的哈希\ncat .git/HEAD           # ref: refs/heads/main\ncat .git/refs/heads/main\n```\n\n- **切换分支的成本**：Git 只需把 `HEAD` 改成新分支名，再把工作区文件替换成目标提交的快照（内容相同的文件直接复用对象，不重复存储）。因此即使仓库有几十万次提交，切分支也很快。\n- **提交时发生什么**：Git 生成新的 tree 与 commit 对象，然后把**当前分支文件里的哈希改成新提交**——这就是「指针前移」。\n\n**加分点**：这个模型解释了很多现象：为什么删分支只是删一个小文件（提交还在，直到被 gc）；为什么 rebase 之后分支名没变但历史变了（引用指向了不同的提交链）；为什么 `git switch -c` 比 `git clone` 快几个数量级。面试若追问「分支和标签的区别」，答案就是：**分支会随提交前移，标签不会**。"
+  },
+  {
+    "category": "git",
+    "key": "git-018",
+    "title": "说说 Git 的对象模型：blob、tree、commit、tag 分别是什么？",
+    "summary": "Git 用内容寻址的四种对象构成仓库：blob 存文件内容、tree 存目录、commit 存快照与元信息、tag 存附注标签。",
+    "content": "请解释 Git 的对象存储模型、内容寻址的含义，以及四种对象之间的关系。",
+    "answer": "**一句话**：Git 的仓库本质上是一个**内容寻址的对象数据库**——所有数据被存成 blob、tree、commit、tag 四类对象，每个对象用其内容的 SHA-1 哈希作为唯一标识，所以「内容相同必然哈希相同、内容变了哈希必变」。\n\n- **blob**：文件内容本身（不含文件名、不含权限），只存字节。相同内容的文件在库里只会存一份。\n- **tree**：一个目录快照，记录「名字 → 对象哈希」的列表，条目里包含文件模式（可执行位、软链接）和类型。子目录对应另一棵 tree，从而形成目录树。\n- **commit**：指向一棵 tree（该提交的完整快照），并包含父提交哈希列表、作者/提交者、时间、提交信息。保存完整快照而不是差异，是 Git 合并能力强、checkout 快的根本原因。\n- **tag（附注标签）**：一个带签名信息的对象，指向某个提交，可包含打标签者、时间和说明。\n- **内容寻址的好处**：完整性可校验（任何改动都会导致哈希变化）、天然去重、传输时可只发送缺失对象。\n\n```bash\ngit cat-file -t HEAD          # 看类型：commit\ngit cat-file -p HEAD          # 看内容：tree、parent、author、message\ngit cat-file -p HEAD^{tree}   # 看目录树\ngit rev-parse HEAD^{tree}     # 取 tree 的哈希\n```\n\n**加分点**：面试常追问「提交存的是快照还是差异」——**提交存快照，传输和存储时才用 packfile + delta 压缩**。这个设计让「切到任意历史版本」和「任意两个版本做 diff」都很廉价，而 SVN 因为以差异为基本单位，做这些操作代价高得多。另一个延伸点是 SHA-1 的碰撞问题：Git 已支持 SHA-256 仓库（`git init --object-format=sha256`）。"
+  },
+  {
+    "category": "git",
+    "key": "git-019",
+    "title": "git diff 的几种用法分别比较了什么？",
+    "summary": "不带参数比工作区与暂存区，--staged 比暂存区与 HEAD，<commit> <commit> 比两个历史版本。",
+    "content": "请说明 git diff 在不同参数下比较的对象，并给出代码评审前的自查流程。",
+    "answer": "**一句话**：`git diff` 的比较对象由参数决定——**不带参数**比较工作区与暂存区，`--staged`（等价 `--cached`）比较暂存区与 HEAD，给出两个提交则比较这两个历史版本。\n\n- **四种常用形态**：\n\n```bash\ngit diff                      # 工作区 vs 暂存区：还没 add 的改动\ngit diff --staged             # 暂存区 vs HEAD：这次提交将要包含的改动\ngit diff HEAD                 # 工作区 + 暂存区 vs HEAD：所有未提交的改动\ngit diff main..feature        # 两个提交/分支之间的差异\ngit diff main...feature       # 三点：从共同祖先到 feature 的差异（更适合看分支新增了什么）\n```\n\n- **两点与三点的区别**：`A..B` 是「B 相对 A 的全部差异」，包含 A 独有的反向改动；`A...B` 是「B 相对于二者公共祖先的差异」，也就是**这条分支真正新增的内容**——评审时通常用三点。\n- **常用选项**：`--stat` 只看文件级统计，`--name-only` 只看文件名，`--word-diff` 按词比较，`-w` 忽略空白差异，`-- <path>` 限定路径。\n- **评审前自查**：先 `git diff --staged --stat` 看范围，再 `git diff --staged` 逐段确认没有误加的调试代码、密钥、临时文件。\n\n**加分点**：面试常问「`git diff` 和 `git status` 的关系」——`status` 是「哪些文件处于哪个状态」的概览，`diff` 是具体内容的对比，两者配合才能确认「我要提交的到底是什么」。另一个实用技巧是 `git add -p` 配合 `git diff` 逐块确认，可以显著降低把无关改动带进提交的概率。"
+  },
+  {
+    "category": "git",
+    "key": "git-020",
+    "title": "git log 有哪些实用的高级用法？",
+    "summary": "--oneline --graph 看拓扑、-S 找改动某字符串的提交、--author/--since 过滤、-p 看补丁。",
+    "content": "请列举 git log 在排查问题和代码考古中常用的选项，并说明各自的用途。",
+    "answer": "**一句话**：`git log` 不只是「打印提交列表」，配合格式化、过滤和搜索选项，它是**代码考古和问题定位**的主力工具。\n\n- **看结构**：\n\n```bash\ngit log --oneline --graph --all --decorate   # 全分支拓扑图，最常用\ngit log --oneline -10                        # 最近 10 条\ngit log --stat                               # 每个提交改了哪些文件、增删行数\n```\n\n- **按条件过滤**：\n\n```bash\ngit log --author=\"zhang\"            # 按作者\ngit log --since=\"2 weeks ago\" --until=\"yesterday\"\ngit log --grep=\"登录\"                # 按提交信息搜索（-i 忽略大小写）\ngit log -- a/b/c.kt                 # 只看某个文件的提交历史\ngit log -L 10,30:a/b/c.kt           # 追踪某文件的某几行是怎么演变的\n```\n\n- **按内容搜索**：\n\n```bash\ngit log -S \"functionName\"    # 找出「新增或删除」了该字符串的提交（pickaxe）\ngit log -G \"regex\"           # 按正则匹配补丁内容\ngit log -p -S \"xxx\"          # 找到后直接看补丁\n```\n\n- **常用输出定制**：`--pretty=format:\"%h %an %ad %s\"`、`--date=short`、`--no-merges`。\n\n**加分点**：面试最爱问的是 **`-S` 和 `-G` 的区别**：`-S` 统计目标字符串在提交前后**出现次数是否变化**（找「引入/删除」某段代码的提交），`-G` 只要补丁里匹配到正则就算（找「以任何方式改动了它」的提交）。另外被问到「怎么查某行代码是谁写的」，`git blame` 给人，`git log -L` 给演进脉络，`git log -S` 给引入点，三者配合使用。"
+  },
+  {
+    "category": "git",
+    "key": "git-021",
+    "title": ".gitignore 的匹配规则是什么？已被跟踪的文件怎么忽略？",
+    "summary": ".gitignore 只对未跟踪文件生效；已被跟踪的文件必须先 git rm --cached 才能忽略。",
+    "content": "请说明 .gitignore 的匹配语法，以及「已经提交过的文件加入 .gitignore 后仍然生效」这个常见问题的原因和解决办法。",
+    "answer": "**一句话**：`.gitignore` 只影响**尚未被跟踪**的文件；已经提交过的文件会被继续跟踪，必须先用 `git rm --cached` 把它从索引里移除，忽略规则才会生效。\n\n- **匹配语法**：\n\n```text\nbuild/            # 忽略任意层级的 build 目录（结尾斜杠表示只匹配目录）\n*.log             # 忽略所有 .log 文件\n!important.log    # 用 ! 反向排除上一条规则\n/todo.md          # 前导斜杠表示只忽略仓库根目录下的\ndoc/*.txt         # 星号不跨目录分隔符\ndoc/**/x.txt      # ** 匹配任意层级\n```\n\n- **优先生效顺序**：行内 `!` 排除规则 > 下层目录的 `.gitignore` > 上层目录的 `.gitignore`；命令行显式指定（`git add -f`）永远优先。\n- **已被跟踪的文件想忽略**：\n\n```bash\ngit rm --cached config.local      # 从版本库移除，但保留本地文件\necho \"config.local\" >> .gitignore\ngit commit -m \"chore: 停止跟踪本地配置文件\"\ngit rm -r --cached build/         # 目录同理\n```\n\n- **全局忽略**：个人 IDE 配置、系统文件适合写在全局忽略里，不污染仓库：`git config --global core.excludesfile ~/.gitignore_global`。\n- **排查为什么没生效**：`git check-ignore -v <路径>` 会直接告诉你是**哪一行**规则命中的。\n\n**加分点**：面试常问「`.gitignore` 对已跟踪文件无效，那团队里怎么保证 `local.properties` 这类文件不被提交」——答案分两层：`.gitignore` 管住新增的克隆；对已经误提交的，用 `git rm --cached` 清理一次即可，同时配合仓库的 pre-commit 检查防止再次提交。另外注意「忽略不等于删除」，`--cached` 只是不再跟踪，本地文件还在。"
+  },
+  {
+    "category": "git",
+    "key": "git-022",
+    "title": "git rm 和 git rm --cached 有什么区别？",
+    "summary": "git rm 同时删除工作区文件和索引记录；--cached 只从索引移除，保留本地文件。",
+    "content": "请说明 git rm 的两种用法，并解释为什么「停止跟踪」要用 --cached。",
+    "answer": "**一句话**：`git rm <file>` 会**同时删除工作区文件并把它从索引中移除**；`git rm --cached <file>` **只从索引中移除**，本地文件原封不动保留。\n\n- **对比**：\n\n```bash\ngit rm a.txt              # 文件从磁盘消失，且这次改动被暂存为「删除」\ngit rm --cached a.txt     # 文件还在磁盘上，但 Git 不再跟踪它\ngit rm -r --cached build/ # 停止跟踪整个目录（目录必须加 -r）\ngit rm --cached -r --ignore-unmatch old/  # 不存在也不报错，适合脚本\n```\n\n- **典型场景**：误把编译产物、IDE 配置、密钥文件提交了进去——想「保留在本地但不能进版本库」，就必须用 `--cached`；如果确实要删文件，用 `git rm`。\n- **常见坑**：`git rm` 之后文件如果没进过提交，是**无法从 Git 恢复**的（因为对象库里没有它），只能靠系统回收站或编辑器本地历史；`--cached` 则完全无损。\n- **配套动作**：`--cached` 之后一定要把该路径写进 `.gitignore` 并提交，否则下次 `git add .` 又会被加回来。\n\n```bash\ngit rm --cached -r build/\nprintf \"build/\\n\" >> .gitignore\ngit commit -m \"chore: 停止跟踪构建产物\"\n```\n\n**加分点**：面试进阶问法是「从一个提交历史里彻底删除某个文件」——`git rm --cached` 只能作用于当前提交，历史里仍然存在。要彻底清除必须重写历史（`git filter-repo` 或 BFG），并对已推送仓库强推 + 通知协作者重新克隆。如果该文件是密钥，还要记得**先轮换密钥**，因为历史可能已被别人拉走。"
+  },
+  {
+    "category": "git",
+    "key": "git-023",
+    "title": "Git 的标签（tag）是什么？轻量标签和附注标签有什么区别？",
+    "summary": "轻量标签是直接指向提交的引用；附注标签是一个含作者、时间、说明的独立对象，可签名。",
+    "content": "请说明 tag 与 branch 的区别、两种标签的差异，以及发布版本时的正确做法。",
+    "answer": "**一句话**：标签是**指向某个提交的不可变引用**，用于标记发布版本；`git tag v1.0` 创建的是轻量标签（只是一个引用），`git tag -a v1.0 -m \"说明\"` 创建的是**附注标签**——它在对象库里生成一个独立对象，包含打标签者、时间和说明，还可以 GPG 签名。\n\n- **与分支的本质区别**：分支会随新提交**自动前移**，标签永远**固定不动**。这正是它能标记「1.0 发布版本」的原因。\n- **两种标签的取舍**：\n\n```bash\ngit tag v1.0.0                          # 轻量标签：只有提交哈希，没有额外信息\ngit tag -a v1.0.0 -m \"发布 1.0.0\"        # 附注标签：有独立对象和元信息\ngit tag -a v1.0.0 -m \"release\" -s        # -s 用 GPG 签名\ngit tag                                  # 列出所有标签\ngit show v1.0.0                          # 附注标签能看到完整信息，轻量标签只看得到提交\n```\n\n- **推送与删除**：标签**不会随 `git push` 自动推送**，必须显式指定。\n\n```bash\ngit push origin v1.0.0          # 推送单个标签\ngit push origin --tags          # 推送所有本地标签\ngit push origin --delete v1.0.0 # 删除远端标签\ngit tag -d v1.0.0               # 删除本地标签\n```\n\n- **规范**：正式发布一律用**附注标签**（可追溯、可签名），并采用语义化版本号 `vMAJOR.MINOR.PATCH`；CI 系统通常以「推送 `v*` 标签」为触发条件做自动发布。\n\n**加分点**：面试常追问「如何从标签创建一个发布修复分支」——`git switch -c hotfix/1.0.1 v1.0.0`，因为标签指向具体提交，非常适合作为维护分支的基线。另一个延伸问题是「标签能移动吗」——技术上可以 `git tag -f` 强改，但这是破坏性操作，一旦别人已经基于该标签构建过产物，就会造成版本不一致，所以发布后的标签应视为不可变。"
+  },
+  {
+    "category": "git",
+    "key": "git-024",
+    "title": "git blame 有什么用？如何定位某行代码的责任人与背景？",
+    "summary": "blame 逐行显示最后一次修改该行的提交、作者和时间，是代码考古的入口而非追责工具。",
+    "content": "请说明 git blame 的输出含义与常用选项，以及它和 git log -L、git log -S 的配合方式。",
+    "answer": "**一句话**：`git blame` 逐行显示**每一行最后一次被哪个提交、哪个作者、在什么时间改动**，是排查「这行为什么这么写」的入口——它用来找背景，不是用来追责。\n\n- **基本输出**：每行前缀给出提交哈希、作者、时间，后面是行内容；`^` 前缀表示这行从文件创建时就没变过。\n- **常用选项**：\n\n```bash\ngit blame a/b/c.kt                  # 逐行标注\ngit blame -L 40,80 a/b/c.kt         # 只看 40~80 行，聚焦排查区域\ngit blame -w a/b/c.kt               # 忽略空白改动（格式化提交的干扰）\ngit blame -C -C a/b/c.kt            # 检测跨文件复制粘贴的来源，找到真正的原始提交\ngit blame -M a/b/c.kt               # 检测文件内被移动过的行\ngit blame --ignore-rev <commit>     # 忽略某次批量格式化的提交（可写进 .git-blame-ignore-revs）\n```\n\n- **拿到哈希之后怎么用**：`git show <commit>` 看完整改动和提交信息，`git log -1 <commit>` 看上下文，必要时用 `git log -S \"<代码片段>\"` 找到引入点，或 `git log -L 40,80:a/b/c.kt` 看这段代码的完整演变史。\n\n**加分点**：面试里更看重「你怎么用」。实践建议：项目根放一个 `.git-blame-ignore-revs` 记录所有大规模格式化提交的哈希，并 `git config blame.ignoreRevsFile .git-blame-ignore-revs`，这样 blame 不会被「一次性格式化整个仓库」的提交污染，责任归属立刻清晰。这是很多团队没做但收益很高的一步。"
+  },
+  {
+    "category": "git",
+    "key": "git-025",
+    "title": "如何用 git bisect 快速定位引入 bug 的提交？",
+    "summary": "bisect 用二分查找在提交历史里定位第一个坏提交，O(log n) 次验证即可锁定。",
+    "content": "请说明 git bisect 的工作原理与完整操作流程，以及如何自动化这个过程。",
+    "answer": "**一句话**：`git bisect` 用**二分查找**在已知「某个提交是好、某个提交是坏」的区间里不断折半验证，用 O(log n) 次测试锁定第一个引入 bug 的提交——100 个提交只需约 7 次。\n\n- **手动流程**：\n\n```bash\ngit bisect start\ngit bisect bad                 # 当前版本有问题\ngit bisect good v1.2.0         # 这个版本是正常的\n# Git 自动切换到区间中点，你测试后告诉它结果\ngit bisect good                # 或者 git bisect bad\n# 重复直到输出 \"xxx is the first bad commit\"\ngit bisect reset               # 结束并回到原来的分支\n```\n\n- **自动化（强烈推荐）**：只要有一个能自动判断好坏的脚本（退出码 0 = 好，非 0 = 坏），就能全程无人值守。\n\n```bash\ngit bisect start HEAD v1.2.0\ngit bisect run ./gradlew test --tests MyFailingTest\n# 或者 git bisect run ./check.sh\n```\n\n- **中途跳过无法验证的提交**：`git bisect skip`（比如某个提交编译不过）。\n- **结束与记录**：`git bisect reset` 回到起点；锁定的提交就是排查起点，接着用 `git show <commit>` 看改动、`git log -1 <commit>` 看说明。\n\n**加分点**：bisect 的价值取决于「有一个可靠的自动化判据」。面试里可以补一句：把复现 bug 的测试写成自动化用例，bisect 就能变成一条命令的事，这是「可测性」直接转化为「可调试性」的典型例子。另外 `git bisect` 期间处于 detached HEAD 状态，属于正常现象，不用担心。"
+  },
+  {
+    "category": "git",
+    "key": "git-026",
+    "title": "git submodule 和 git subtree 有什么区别？",
+    "summary": "submodule 是在主仓库里放一个指向外部仓库特定提交的引用；subtree 把外部仓库内容合并进主仓库目录。",
+    "content": "请对比 submodule 与 subtree 的机制、优缺点和适用场景，并说明 submodule 的常见坑。",
+    "answer": "**一句话**：`submodule` 在主仓库里只保存一个**指向外部仓库某个提交的引用**（`.gitmodules` + 一个特殊条目），外部代码并不真正进入主仓库历史；`subtree` 则把外部仓库的内容**真的合并进主仓库的子目录**，克隆时无需额外操作。\n\n- **submodule 的机制与坑**：\n\n```bash\ngit submodule add https://example.com/lib.git libs/lib\ngit submodule update --init --recursive   # 克隆后必须执行，否则子目录是空的\ngit submodule update --remote             # 把子模块更新到远端最新提交\n```\n\n  - 优点：主仓库历史干净，子模块可以独立版本管理和复用。\n  - 缺点：**克隆后忘记 init 就会得到空目录**；子模块固定的是某个提交，需要显式更新；分支切换时子模块状态容易不一致；团队新人学习成本高。\n\n- **subtree 的机制**：\n\n```bash\ngit subtree add   --prefix=libs/lib https://example.com/lib.git main --squash\ngit subtree pull  --prefix=libs/lib https://example.com/lib.git main --squash\ngit subtree push  --prefix=libs/lib https://example.com/lib.git main\n```\n\n  - 优点：**对使用者完全透明**，普通 clone 就能拿到全部代码，不需要额外命令。\n  - 缺点：主仓库体积变大，「拆分/合并」操作更麻烦，历史上会多出合并提交。\n\n**加分点**：选型结论要能给出来——**依赖用包管理器（Maven/npm/gradle）而不是 Git 子仓库**；只有「必须改造源码的第三方代码」或「多个仓库共享同一份内部库」才考虑 submodule/subtree。如果团队新人多、要求零心智负担，选 subtree；如果子项目需要独立发布、独立权限，选 submodule。这个「先问要不要用，再问用哪个」的回答层次，比单纯背区别更得分。"
+  },
+  {
+    "category": "git",
+    "key": "git-027",
+    "title": "什么是 Git hooks？团队里怎么用它约束提交规范？",
+    "summary": "hooks 是 .git/hooks 下的事件钩子脚本，客户端钩子默认不入版本库，需靠 husky 等工具分发。",
+    "content": "请说明 Git hooks 的机制、常见钩子，以及如何在团队中落地提交信息校验和代码检查。",
+    "answer": "**一句话**：Git hooks 是 Git 在特定事件（提交、推送、合并等）触发时自动执行的一组脚本，放在 `.git/hooks/` 下；由于它们**默认不进入版本库**，团队共享通常要做额外处理。\n\n- **常用钩子**：\n\n```text\npre-commit        提交前跑 lint / 格式化 / 单元测试，不通过就阻止提交\ncommit-msg        校验提交信息格式（如 Conventional Commits）\npre-push          推送前跑更重的测试，避免 CI 才发现问题\npost-merge        合并后自动安装依赖 / 重新生成代码\npre-rebase        变基前的保护性检查\n```\n\n- **机制细节**：脚本名去掉 `.sample` 后缀即可生效，必须有可执行权限；返回非 0 退出码就会中断当前操作。服务端钩子（`pre-receive`、`update`、`post-receive`）放在服务器仓库里，用于分支保护、权限校验、自动部署。\n- **团队落地的关键**：`.git/hooks` 不受版本控制，所以需要工具来分发。前端/Node 生态常用 **husky + lint-staged**，Java/Kotlin 生态可用 Gradle 任务手动 `git config core.hooksPath .githooks` 把钩子目录指到版本库内的目录。\n\n```bash\ngit config core.hooksPath .githooks   # 让团队共用受版本控制的钩子目录\n```\n\n- **提交信息规范**：Conventional Commits（`feat:` / `fix:` / `docs:` / `refactor:`）配合 commitlint 校验，好处是能自动生成 CHANGELOG、做语义化版本推导、按类型过滤历史。\n\n**加分点**：面试常见追问「husky 的原理是什么」——它本质上只是帮你在 `.git/hooks/` 里写入一小段转发脚本，真正的逻辑放在仓库内的配置文件里，从而绕开「hooks 不入版本库」的限制。另外要意识到**客户端钩子可被 `--no-verify` 绕过**，所以真正的强制约束必须放在服务端或 CI 上，本地钩子只是「快速失败」的第一道防线。"
+  },
+  {
+    "category": "git",
+    "key": "git-028",
+    "title": "如何管理多个远端？fork 后怎么同步上游仓库？",
+    "summary": "用 git remote 可以配置多个远端，fork 工作流靠 upstream 远端同步原始仓库的更新。",
+    "content": "请说明 git remote 的常用操作，以及 fork 工作流下保持分支与上游同步的标准做法。",
+    "answer": "**一句话**：`git remote` 管理的是一组「远端名字 → 仓库地址」的映射，一个本地仓库可以挂多个远端；fork 工作流的标准做法是让 `origin` 指向自己的 fork、`upstream` 指向原始仓库，用后者同步上游更新。\n\n- **常用操作**：\n\n```bash\ngit remote -v                              # 列出远端及其地址（含 fetch/push 两条）\ngit remote add upstream https://github.com/orig/repo.git\ngit remote set-url origin git@github.com:me/repo.git   # 改地址，比如切换 HTTPS -> SSH\ngit remote rename origin old-origin\ngit remote remove old-origin\n```\n\n- **fork 后同步上游的标准流程**：\n\n```bash\ngit remote add upstream https://github.com/orig/repo.git   # 只需一次\ngit fetch upstream                                          # 拉取上游的全部更新\ngit switch main\ngit merge upstream/main        # 或 git rebase upstream/main 保持线性\ngit push origin main           # 同步到自己 fork 的 main\n```\n\n- **多远端推送**：同一个分支要同时推给两个仓库时，可以给某个远端配置多个 pushurl；或者用「一个远端名指向多个 URL」的方式统一推送。\n- **改完地址后要验证**：`git remote -v` 确认，`git ls-remote origin` 测试连通性（不依赖 SSH 密钥场景下也便于排查）。\n\n**加分点**：面试常问「公司 Git 从 HTTPS 迁到 SSH 怎么批量处理」——`git remote set-url` 逐仓库改，或者写脚本批量执行；如果只影响一个远端，注意 fetch 和 push 的 URL 是分开配置的（`git remote set-url --push`）。另一个易错点是**不要把 upstream 当成日常推送目标**：对上游仓库你通常没有写权限，误推会直接失败或触发 PR 流程。"
+  },
+  {
+    "category": "git",
+    "key": "git-029",
+    "title": "git clean 是用来做什么的？为什么它很危险？",
+    "summary": "git clean 删除未被跟踪的文件，默认不删被忽略的文件；删除后无法从 Git 恢复。",
+    "content": "请说明 git clean 的用途、常用选项与风险，并给出安全使用的建议。",
+    "answer": "**一句话**：`git clean` 用来**删除工作区里未被 Git 跟踪的文件或目录**，是「清理构建产物、临时文件」的利器；但因为它删除的文件从未进入 Git 对象库，**删掉就无法恢复**，所以默认行为被设计成需要显式加 `-f` 才会真正执行。\n\n- **常用选项**：\n\n```bash\ngit clean -n            # 预演：只列出会被删除的文件，不实际删除（最重要的一步）\ngit clean -f            # 删除未跟踪文件（必需，防止误操作）\ngit clean -fd           # 连同未跟踪的目录一起删除\ngit clean -fx           # 连被 .gitignore 忽略的文件也删（构建产物一般靠它清）\ngit clean -fX           # 只删被忽略的文件，保留未跟踪的新文件\ngit clean -i           # 交互式逐个确认，最安全\n```\n\n- **与 reset 的分工**：`git reset --hard` 只覆盖**已被跟踪**的文件，清不掉新增的临时文件；`git clean` 专治未跟踪文件。**恢复干净工作区的标准组合是 `git reset --hard && git clean -fd`**。\n- **风险来源**：新写的、还没 `git add` 的源文件在 Git 眼里就是「未跟踪文件」——`git clean -fd` 会毫不犹豫地删掉它们，而且 reflog 救不回来（对象库里根本没有）。\n- **安全建议**：永远先 `git clean -n` 或 `-i` 预演；重要工作先 `git add` 或 `git stash -u` 落一次盘，再做清理。\n\n**加分点**：面试里能说出「`reset --hard` 清不掉未跟踪文件、`clean` 清不掉已跟踪文件的修改」就说明理解了两者的边界。再进一步：真正需要「恢复到与远端完全一致」时，完整命令序列是 `git fetch && git reset --hard origin/main && git clean -fdx`——但这条命令的破坏性极强，执行前必须确认没有未提交的有价值内容。"
+  },
+  {
+    "category": "git",
+    "key": "git-030",
+    "title": "误把大文件或密钥提交进去了，怎么彻底清除？",
+    "summary": "撤销提交无效，必须重写历史（git filter-repo / BFG）清除对象，并先轮换已泄露的密钥。",
+    "content": "如果某个大文件或包含密钥的配置文件已经被提交并推送，应该怎么处理？请说明完整方案。",
+    "answer": "**一句话**：只要文件进过提交，`git rm` 或 `revert` 都只是「在当前提交里删掉它」，**历史中的对象依然存在**；必须用 `git filter-repo`（或 BFG）**重写历史**才能彻底清除，而且对已推送的仓库需要强推并让所有人重新同步。\n\n- **第一优先级：轮换密钥**。只要提交推送过，就要假设它已泄露——`git filter-repo` 不能撤销别人已经克隆走的副本。先吊销/更换密钥，再清理历史。\n\n- **清理步骤**：\n\n```bash\n# 1) 备份仓库（filter-repo 会重写历史，且不保留 origin）\ngit clone --mirror https://example.com/repo.git repo-backup.git\n\n# 2) 安装并执行重写：删除指定路径\ngit filter-repo --path secrets.properties --invert-paths\n\n# 3) 大文件场景：只保留小于 10MB 的文件\ngit filter-repo --strip-blobs-bigger-than 10M\n\n# 4) 重新关联远端并强推\ngit remote add origin https://example.com/repo.git\ngit push --force --all\ngit push --force --tags\n```\n\n- **后续动作（缺一不可）**：通知所有协作者**重新克隆**（不要用 pull，否则会把旧对象又带回来）；在平台侧清理 MR/PR 引用与缓存；如果是 GitHub 还需要联系支持清理已生成的归档与 fork。\n\n- **防止再次发生**：\n\n```bash\n# 用 Git LFS 管理二进制大文件\ngit lfs install\ngit lfs track \"*.psd\" \"*.zip\"\ngit add .gitattributes\n\n# 用 pre-commit 拦截敏感信息与大文件\n```\n\n**加分点**：面试官想听的是「你有没有意识到 Git 历史是不可变的、且已经分发的历史无法收回」。加分回答会补充：**大文件的最优解是根本不进 Git**（用 LFS、制品库或对象存储），以及排查「仓库为什么这么大」的方法——`git count-objects -vH` 看总体积，`git rev-list --objects --all | git cat-file --batch-check` 配合排序找出最大的对象。"
+  }
+]

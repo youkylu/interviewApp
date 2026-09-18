@@ -13,6 +13,7 @@ enum class Category(
     ANDROID("android", "Android", "Android", "\uD83E\uDD16"),
     IOS("ios", "iOS", "iOS", "\uD83C\uDF4E"),
     HARMONY("harmony", "鸿蒙", "HarmonyOS", "\uD83C\uDF43"),
+    GIT("git", "Git", "Git", "\uD83C\uDF3F"),
     SYSTEM_DESIGN("system_design", "系统设计", "System Design", "\uD83C\uDFD7\uFE0F"),
     ;
 

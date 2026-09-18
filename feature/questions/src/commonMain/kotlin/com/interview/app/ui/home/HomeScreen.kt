@@ -73,6 +73,10 @@ private fun styleOf(category: Category): CategoryStyle = when (category) {
         Color(0xFF14B8A6), AppIcons.Chip,
         "ArkTS / Stage / 分布式", "ArkTS / Stage / Distributed",
     )
+    Category.GIT -> CategoryStyle(
+        Color(0xFFF05032), AppIcons.GitBranch,
+        "分支 / 合并 / 协作", "Branching / Merging",
+    )
     Category.SYSTEM_DESIGN -> CategoryStyle(
         Color(0xFFF59E0B), AppIcons.Hub,
         "架构 / 缓存 / 分布式", "Architecture / Caching / Distributed",
@@ -140,21 +144,27 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                // 前 4 个分类两列排布，系统设计作为整行卡片（避免奇数个留空格）
-                items(Category.all.filterNot { it == Category.SYSTEM_DESIGN }) { category ->
+                // 分类两列排布；总数为奇数时最后一个占满整行，避免末行留下空格。
+                // 原先固定把「系统设计」当整行卡片，是因为当时刚好 5 个分类——
+                // 改成按奇偶判断后，以后增删分类都不必再回来改这里。
+                val categories = Category.all
+                val hasOddTail = categories.size % 2 == 1
+                items(categories.dropLast(if (hasOddTail) 1 else 0)) { category ->
                     CategoryCard(
                         category = category,
                         isEnglish = language == AppLanguage.EN,
                         onClick = { onCategoryClick(category) },
                     )
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    CategoryCard(
-                        category = Category.SYSTEM_DESIGN,
-                        isEnglish = language == AppLanguage.EN,
-                        wide = true,
-                        onClick = { onCategoryClick(Category.SYSTEM_DESIGN) },
-                    )
+                if (hasOddTail) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        CategoryCard(
+                            category = categories.last(),
+                            isEnglish = language == AppLanguage.EN,
+                            wide = true,
+                            onClick = { onCategoryClick(categories.last()) },
+                        )
+                    }
                 }
             }
         }

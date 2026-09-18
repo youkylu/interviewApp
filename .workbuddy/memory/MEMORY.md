@@ -2,6 +2,7 @@
 
 ## 项目定位
 CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/AI 对话/设置）。**2026-09-12：三端编译全部打通**（Android APK / 桌面 JVM / iOS `xcodebuild` BUILD SUCCEEDED，Xcode 26.6）。
+题库分类 6 个（`Category` 枚举顺序即首页展示顺序）：frontend / android / ios / harmony / git / system_design。**2026-09-18 新增 git**（30 道双语高频题）。
 
 ## 架构（9 模块 + MVI）
 - `core:common`→`core:model`→`core:domain`→`core:data`(所有第三方实现)→`core:ui`→`feature:questions`/`feature:chat`→`shared`(壳)→androidApp/desktopApp/iosApp。
@@ -46,7 +47,9 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 ## 已定型技术选型
 - **Room KMP 3.0.2**（包名/插件 `androidx.room3`，扩展 `room3 { }`）；**手动迁移必须显式 CREATE TABLE**（空迁移启动即崩）。
 - 分页 `LIMIT/OFFSET`+`COUNT(*)`；搜索 `LIKE`，**不做 FTS**。
-- 种子 `composeResources/files/seed_questions*.json` 首启动导入；按 (title, lang) 增量补录 + 内容不一致自动刷新（userModified=1 跳过）。**改种子 title 会重复导入，禁止**。
+- 种子在 `core/data/src/commonMain/composeResources/files/seed_<分类>.json`（中）+ `seed_<分类>_en.json`（英），首启动导入；按 **(category, title, lang)** 增量补录 + 内容不一致自动刷新（userModified=1 跳过）。**改种子 title 会重复导入，禁止**。
+  - 去重键**必须带 category**（2026-09-18 修）：frontend 与 harmony 都有「Promise 与 async/await」，只按 title+lang 建索引会让两条种子命中同一行、每次启动互相覆盖内容。
+  - **新增分类要动 4 处**：`Category` 枚举 → `SeedLoader.SEED_BASES` → `HomeScreen.styleOf()`（穷尽 `when`，漏了直接编译失败）→ `AppIcons` 自绘图标。
 - DI **Koin 4.1.1**（只用 koinInject，不引 koin-compose-viewmodel；VM 由 UI 创建）。
 - i18n `AppStrings` 类型安全双语文案 + CompositionLocal；题库双语靠行级 `lang` + `pairKey`。
 
@@ -61,6 +64,12 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 ## UI 踩坑
 - **下载进度对话框**：Downloading/Preparing 必须**共用一个 AlertDialog**（两个独立框会闪）；标题不要嵌百分比；防闪 `LaunchedEffect` 的 key 必须是**布尔值 ttsBusy**（用 ttsState 会因每次进度更新重启协程，delay 永远跑不完）。
 - `koinInject` 是 @Composable，**不能放进 `remember{}` lambda**。
+- **`remember { derivedStateOf { ... } }` 里绝不能捕获外层局部 `val`**（2026-09-16）：`remember` 无 key ⇒ 只求值一次 ⇒ 闭包永久持有**首帧**的值。曾因此让 `questions.size` 冻结在 0、`shouldLoadMore` 恒真，分页退化成全量加载。正确做法是在 derived 块内直接读 `state.items`（`by collectAsState` 的委托读 = 快照读，会自动成为依赖）。
+- **@Composable getter 不能在非组合上下文调用**（`derivedStateOf` / `remember` 的 lambda 里）。典型：`val WindowInsets.Companion.ime` 是 `@Composable @NonRestartableComposable get()`。解法：组合作用域先取对象，再进 derived —— 只要对象方法内部读的是 snapshot state，derived 照样能追踪。
+- **别做经典稳定性优化**：Kotlin 2.4 默认开 strong skipping，unstable 参数按 `===` 比较、lambda 自动 remember。给 UiState 加 `@Immutable` / 换 `kotlinx.collections.immutable` 收益极小。要省时间就压**状态更新频率**（流式按时间片 flush setState）和**读取作用域**（拆小组件收窄重组）。
+- **重组改成数据驱动**：`build-logic/interview.compose.library.gradle.kts` 已开 `composeCompiler { metricsDestination/reportsDestination }`，产物在 `{module}/build/compose-{metrics,reports}`（build/ 已 ignore）。先看 `*-composables.txt` 里哪些不是 `restartable skippable` 再动手。
+- **`MarkdownText` 是自写的 GFM 子集渲染器，不支持表格**：支持标题/段落/有序无序列表/围栏代码块/行内代码/粗体斜体删除线/引用/分割线/链接。写题库答案**禁止用表格**（会落到 else 分支被逐子节点渲染成一堆散行），对比改用列表。
+- **自绘图标套路**（`AppIcons.kt`，不引 material-icons-extended）：圆用两段半圆弧拼（起终点相距 2r，`A r r 0 0 1` 各画半个）、连线用矩形，所有子路径**同向（顺时针）**绘制靠 NonZero 求并集。目视验证：`qlmanage -t` 在沙箱下失败，改用**无头 Chrome** 截图再看（`--headless=new --screenshot=… file:///x.svg`，SVG 里 width/height 写 240 + viewBox `0 0 24 24` 即 10 倍放大）。
 
 ## 用户协作偏好
 - 决策类问题直接选推荐项，但会质疑结构性设计——主动解释「为什么这么分」。

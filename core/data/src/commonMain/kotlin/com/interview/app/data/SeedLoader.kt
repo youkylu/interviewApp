@@ -11,7 +11,7 @@ import com.interview.app.data.generated.Res
 import org.jetbrains.compose.resources.MissingResourceException
 
 /**
- * 内置题库。JSON 放在 shared/src/commonMain/composeResources/files/，由各端统一读取。
+ * 内置题库。JSON 放在 core/data/src/commonMain/composeResources/files/，由各端统一读取。
  *
  * 中英文各一份：seed_xxx.json 是中文，seed_xxx_en.json 是英文版。
  * 两个文件**同分类内按数组下标一一配对**（zh[i] 与 en[i] 是同一道题），
@@ -28,6 +28,7 @@ private val SEED_BASES = listOf(
     "seed_android",
     "seed_ios",
     "seed_harmony",
+    "seed_git",
     "seed_system_design",
 )
 
@@ -64,10 +65,15 @@ suspend fun seedIfNeeded() {
         repo.insertAll(seeds)
         return
     }
-    val rows = repo.builtInSnapshot().associateBy { it.title to it.lang }
+    // 去重键必须带上 category。
+    // 不同分类里可能撞出同名题目（库内实例：前端与鸿蒙都有一道「Promise 与 async/await」），
+    // 只按 title+lang 建索引时两条种子会命中同一行，于是每次启动同步都拿一个分类的内容
+    // 覆盖另一个分类的行——被覆盖的那道题在列表里分类正确、内容却是别人的。
+    // 加上分类后各归各位，并且能自愈已被覆盖的历史行。
+    val rows = repo.builtInSnapshot().associateBy { Triple(it.category, it.title, it.lang) }
     val missing = mutableListOf<Question>()
     seeds.forEach { seed ->
-        val row = rows[seed.title to seed.lang] ?: run {
+        val row = rows[Triple(seed.category.id, seed.title, seed.lang)] ?: run {
             missing += seed
             return@forEach
         }
