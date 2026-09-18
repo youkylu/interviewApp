@@ -23,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,50 +35,55 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.interview.app.core.common.koinGet
 import com.interview.app.domain.Category
 import com.interview.app.domain.usecase.RestoreQuestionBankUseCase
 import com.interview.app.i18n.AppLanguage
 import com.interview.app.i18n.LocalLanguage
 import com.interview.app.i18n.LocalStrings
+import com.interview.app.ui.components.AppCard
 import com.interview.app.ui.components.AppIcons
+import com.interview.app.ui.theme.AppRadius
+import com.interview.app.ui.theme.AppSizes
+import com.interview.app.ui.theme.AppSpacing
+import com.interview.app.ui.theme.LocalAppColors
 import kotlinx.coroutines.launch
 
-private data class CategoryStyle(
-    val color: Color,
+/**
+ * 分类卡上「图标 + 副标题」这两样只有本页面用，留在本地。
+ *
+ * 强调色**不在这里** —— 它已上移到 `AppColors`（视觉层），
+ * 因为「分类 → 颜色」是领域概念，而且详情页、聊天页的存题库弹窗都要用同一个色。
+ * 改造前它硬编码在这个文件的 `styleOf()` 里，共 6 个 hex 字面量。
+ */
+private data class CategoryVisuals(
     val icon: ImageVector,
     val subtitleZh: String,
     val subtitleEn: String,
 )
 
-private fun styleOf(category: Category): CategoryStyle = when (category) {
-    Category.FRONTEND -> CategoryStyle(
-        Color(0xFF3B82F6), AppIcons.Code,
-        "Web / HTML / CSS / JS", "Web / HTML / CSS / JS",
+private fun visualsOf(category: Category): CategoryVisuals = when (category) {
+    Category.FRONTEND -> CategoryVisuals(
+        AppIcons.Code, "Web / HTML / CSS / JS", "Web / HTML / CSS / JS",
     )
-    Category.ANDROID -> CategoryStyle(
-        Color(0xFF22C55E), AppIcons.AndroidRobot,
-        "Jetpack / Compose / KMP", "Jetpack / Compose / KMP",
+    Category.ANDROID -> CategoryVisuals(
+        AppIcons.AndroidRobot, "Jetpack / Compose / KMP", "Jetpack / Compose / KMP",
     )
-    Category.IOS -> CategoryStyle(
-        Color(0xFF64748B), AppIcons.Smartphone,
-        "SwiftUI / UIKit / Swift", "SwiftUI / UIKit / Swift",
+    Category.IOS -> CategoryVisuals(
+        AppIcons.Smartphone, "SwiftUI / UIKit / Swift", "SwiftUI / UIKit / Swift",
     )
-    Category.HARMONY -> CategoryStyle(
-        Color(0xFF14B8A6), AppIcons.Chip,
-        "ArkTS / Stage / 分布式", "ArkTS / Stage / Distributed",
+    Category.HARMONY -> CategoryVisuals(
+        AppIcons.Chip, "ArkTS / Stage / 分布式", "ArkTS / Stage / Distributed",
     )
-    Category.GIT -> CategoryStyle(
-        Color(0xFFF05032), AppIcons.GitBranch,
-        "分支 / 合并 / 协作", "Branching / Merging",
+    Category.GIT -> CategoryVisuals(
+        AppIcons.GitBranch, "分支 / 合并 / 协作", "Branching / Merging",
     )
-    Category.SYSTEM_DESIGN -> CategoryStyle(
-        Color(0xFFF59E0B), AppIcons.Hub,
-        "架构 / 缓存 / 分布式", "Architecture / Caching / Distributed",
+    Category.SYSTEM_DESIGN -> CategoryVisuals(
+        AppIcons.Hub, "架构 / 缓存 / 分布式", "Architecture / Caching / Distributed",
     )
 }
 
@@ -100,18 +104,15 @@ fun HomeScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
-                    Text(
-                        s.appTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    // 字重由 AppTypography.titleLarge 提供（SemiBold），不再逐处手写
+                    Text(s.appTitle, style = MaterialTheme.typography.titleLarge)
                 },
                 actions = {
                     TextButton(onClick = { showRestore = true }) {
                         Icon(
                             AppIcons.Refresh,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(AppSizes.iconSm),
                         )
                         Text(" ${s.restoreBank}", style = MaterialTheme.typography.labelLarge)
                     }
@@ -136,13 +137,23 @@ fun HomeScreen(
                 text = s.pickTopic,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.padding(
+                    start = AppSpacing.xl,
+                    end = AppSpacing.xl,
+                    top = AppSpacing.md,
+                    bottom = AppSpacing.sm,
+                ),
             )
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
+                contentPadding = PaddingValues(
+                    start = AppSpacing.lg,
+                    end = AppSpacing.lg,
+                    top = AppSpacing.sm,
+                    bottom = AppSpacing.xl,
+                ),
             ) {
                 // 分类两列排布；总数为奇数时最后一个占满整行，避免末行留下空格。
                 // 原先固定把「系统设计」当整行卡片，是因为当时刚好 5 个分类——
@@ -204,7 +215,7 @@ private fun LanguageMenuButton(
             Icon(
                 AppIcons.Translate,
                 contentDescription = s.languageTitle,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AppSizes.iconMd),
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { onExpandChange(false) }) {
@@ -225,7 +236,13 @@ private fun LanguageMenuButton(
                         onLanguageChange(option)
                     },
                     trailingIcon = if (option == s.selection) {
-                        { Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        {
+                            Icon(
+                                AppIcons.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(AppSizes.iconSm),
+                            )
+                        }
                     } else {
                         null
                     },
@@ -235,7 +252,6 @@ private fun LanguageMenuButton(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryCard(
     category: Category,
@@ -243,73 +259,91 @@ private fun CategoryCard(
     onClick: () -> Unit,
     wide: Boolean = false,
 ) {
-    val style = styleOf(category)
-    // 扁平风格：描边卡片 + 浅色底图标容器，无阴影
-    OutlinedCard(
+    val visuals = visualsOf(category)
+    val accent = LocalAppColors.current.of(category)
+    // 大卡用 shapes.large（18dp），不再就地写 RoundedCornerShape(16.dp)
+    AppCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         onClick = onClick,
     ) {
-        // 整行卡片用横向布局（图表在左、文字在右），普通卡片用纵向布局
         if (wide) {
+            // 整行卡片用横向布局（图标在左、文字在右）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
+                    .padding(AppSpacing.xl),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.lg),
             ) {
-                CategoryIcon(style = style, category = category, isEnglish = isEnglish)
-                CategoryTexts(category = category, style = style, isEnglish = isEnglish)
+                CategoryIcon(category = category, visuals = visuals, accent = accent, isEnglish = isEnglish)
+                CategoryTexts(category = category, visuals = visuals, isEnglish = isEnglish)
             }
         } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(AppSpacing.xl),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
             ) {
-                CategoryIcon(style = style, category = category, isEnglish = isEnglish)
-                CategoryTexts(category = category, style = style, isEnglish = isEnglish)
+                CategoryIcon(category = category, visuals = visuals, accent = accent, isEnglish = isEnglish)
+                CategoryTexts(category = category, visuals = visuals, isEnglish = isEnglish)
             }
         }
     }
 }
 
+/**
+ * 图标容器。
+ *
+ * 圆角不套同心公式 —— 外层卡片 18dp、这里四周留了 20dp，`18 - 20` 是负数，
+ * 说明这两层本来就该当作**两个独立表面**看待（界面质感技能的规则：
+ * padding 大时不要硬算同心，否则会把弧线压平）。
+ * 所以这里按小尺寸容器的常规档取 [AppRadius.card]。
+ *
+ * 底色由「纯色 + 14% 透明」改成**同色相的两级渐变**（20% → 10%）：面积只有 44dp，
+ * 用渐变能让色块显得有厚度而不脏；纯色在大色相之间会显得像贴纸。
+ */
 @Composable
-private fun CategoryIcon(style: CategoryStyle, category: Category, isEnglish: Boolean) {
+private fun CategoryIcon(
+    category: Category,
+    visuals: CategoryVisuals,
+    accent: Color,
+    isEnglish: Boolean,
+) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(AppSizes.categoryIcon)
             .background(
-                color = style.color.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(12.dp),
+                brush = Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.20f), accent.copy(alpha = 0.09f)),
+                ),
+                shape = RoundedCornerShape(AppRadius.card),
             ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = style.icon,
+            imageVector = visuals.icon,
             contentDescription = if (isEnglish) category.displayNameEn else category.displayName,
-            tint = style.color,
-            modifier = Modifier.size(26.dp),
+            tint = accent,
+            modifier = Modifier.size(AppSizes.iconLg),
         )
     }
 }
 
 @Composable
-private fun CategoryTexts(category: Category, style: CategoryStyle, isEnglish: Boolean) {
+private fun CategoryTexts(category: Category, visuals: CategoryVisuals, isEnglish: Boolean) {
     Column {
         Text(
             text = if (isEnglish) category.displayNameEn else category.displayName,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
         )
         Text(
-            text = if (isEnglish) style.subtitleEn else style.subtitleZh,
+            text = if (isEnglish) visuals.subtitleEn else visuals.subtitleZh,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = AppSpacing.xxs),
         )
     }
 }

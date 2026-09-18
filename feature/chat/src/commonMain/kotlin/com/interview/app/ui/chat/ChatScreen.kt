@@ -6,9 +6,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -54,9 +57,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.interview.app.domain.model.ChatMessage
 import com.interview.app.domain.model.ChatRole
@@ -69,9 +72,22 @@ import com.interview.app.i18n.LocalStrings
 import com.interview.app.ui.components.AppIcons
 import com.interview.app.ui.components.MarkdownText
 import com.interview.app.ui.settings.formatMb
+import com.interview.app.ui.theme.AppRadius
+import com.interview.app.ui.theme.AppSizes
+import com.interview.app.ui.theme.AppSpacing
+import com.interview.app.ui.theme.LocalAppColors
+import com.interview.app.ui.theme.pressScale
 
 /** 「存入题库」弹窗的数据：question = 用户的问题，answer = AI 回复 */
 private data class SaveDraft(val question: String, val answer: String)
+
+/** 用户气泡的「小尾巴」圆角：右下角收小，指向发送者 */
+private val UserBubbleShape = RoundedCornerShape(
+    topStart = AppRadius.cardLarge,
+    topEnd = AppRadius.cardLarge,
+    bottomEnd = AppRadius.tiny,
+    bottomStart = AppRadius.cardLarge,
+)
 
 /**
  * AI 对话页：豆包式 iOS 风格 ——
@@ -226,7 +242,7 @@ fun ChatScreen(vm: ChatViewModel) {
         topBar = {
             TopAppBar(
                 title = {
-                    Text(s.chatTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(s.chatTitle, style = MaterialTheme.typography.titleLarge)
                 },
                 actions = {
                     IconButton(onClick = { showClearConfirm = true }) {
@@ -267,45 +283,16 @@ fun ChatScreen(vm: ChatViewModel) {
             when (val st = voiceStatus) {
                 is VoiceStatus.DownloadingModel -> {
                     val total = if (st.totalBytes > 0) " / ${formatMb(st.totalBytes)}" else ""
-                    Text(
-                        "${s.voiceDownloading} ${formatMb(st.bytesDownloaded)}$total",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                    )
+                    StatusHint("${s.voiceDownloading} ${formatMb(st.bytesDownloaded)}$total")
                 }
-                VoiceStatus.Preparing -> Text(
-                    s.voicePreparing,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                )
+                VoiceStatus.Preparing -> StatusHint(s.voicePreparing)
                 null -> Unit
             }
             if (voiceHint) {
-                Text(
-                    s.voiceNoMatch,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                )
+                StatusHint(s.voiceNoMatch, color = MaterialTheme.colorScheme.error)
             }
             state.savedToBank?.let {
-                Text(
-                    "${s.savedToBank}：$it",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                )
+                StatusHint("${s.savedToBank}：$it", color = MaterialTheme.colorScheme.primary, maxLines = 1)
             }
 
             InputRow(
@@ -364,6 +351,24 @@ fun ChatScreen(vm: ChatViewModel) {
     }
 }
 
+/** 输入栏上方的一行状态提示（语音下载 / 未识别 / 已存入题库），统一样式与边距 */
+@Composable
+private fun StatusHint(
+    text: String,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        maxLines = maxLines,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppSpacing.lg),
+    )
+}
+
 /**
  * 消息列表：正式消息 + 流式草稿。
  *
@@ -383,8 +388,11 @@ private fun ChatMessageList(
     LazyColumn(
         state = listState,
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(
+            horizontal = AppSpacing.lg,
+            vertical = AppSpacing.md,
+        ),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.lg),
     ) {
         itemsIndexed(messages, key = { _, m -> "m${m.id}" }) { i, msg ->
             // 对应的用户问题在外面一次扫描算好（原来是 take(i) + 线性扫描，整表 O(n²)）
@@ -424,34 +432,33 @@ private fun SaveToBankDialog(
         onDismissRequest = onDismiss,
         title = { Text(s.saveBankTitle, style = MaterialTheme.typography.titleMedium) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
                 Text(
                     s.saveBankCategory,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 分类选择条。**这里用扁平色块而不是 AppCard** —— 它是紧贴的一排选项，
+                // 每个都加描边+阴影会变成六个小卡片，视觉噪音太大。
+                // 但圆角与热区仍走体系：形状用 pill，高度固定到 44dp 下限。
+                Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                     Category.all.forEach { c ->
                         val selected = c == category
+                        // 选中态用该分类自己的强调色，而不是统一的主色 ——
+                        // 与首页分类卡的颜色形成呼应，用户能把「这个色 = 这个分类」带过来
+                        val accent = LocalAppColors.current.of(c)
                         Text(
                             "${c.emoji} ${c.displayName}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
+                                .defaultMinSize(minHeight = AppSizes.minTouchTargetCompact)
+                                .clip(RoundedCornerShape(AppRadius.pill))
                                 .background(
-                                    if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainer
-                                    },
+                                    if (selected) accent else MaterialTheme.colorScheme.surfaceVariant,
                                 )
                                 .clickable { category = c }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
                         )
                     }
                 }
@@ -460,11 +467,11 @@ private fun SaveToBankDialog(
                     onValueChange = { title = it },
                     label = { Text(s.saveBankTitleLabel, style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                         focusedBorderColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent,
                     ),
@@ -489,6 +496,13 @@ private fun SaveToBankDialog(
     )
 }
 
+/**
+ * 空状态。
+ *
+ * 图标容器改用**品牌渐变**（另一处是列表页的 FAB）—— 渐变只给「需要被一眼看到的
+ * 单一元素」，这里正是聊天页唯一的主视觉。尺寸也由 64dp 收进 [AppSizes.emptyStateIcon]，
+ * 与列表页空状态共用同一个值。
+ */
 @Composable
 private fun EmptyChat(modifier: Modifier = Modifier) {
     val s = LocalStrings.current
@@ -496,27 +510,30 @@ private fun EmptyChat(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+        ) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(AppSizes.emptyStateIcon)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(Brush.linearGradient(LocalAppColors.current.brandGradient)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     AppIcons.Chat,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(30.dp),
+                    tint = Color.White,
+                    modifier = Modifier.size(AppSizes.iconLg),
                 )
             }
-            Text(s.chatEmptyTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(s.chatEmptyTitle, style = MaterialTheme.typography.titleMedium)
             Text(
                 s.chatEmptyHint,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 32.dp),
+                modifier = Modifier.padding(horizontal = AppSpacing.xxxl),
             )
         }
     }
@@ -525,7 +542,7 @@ private fun EmptyChat(modifier: Modifier = Modifier) {
 /**
  * 单条消息：豆包式排版 ——
  * 用户消息：主色圆角气泡靠右，右下角收小；
- * AI 消息：左侧圆形头像 + 正文直接排在页面底色上（无气泡），更像阅读答案而非聊天贴纸。
+ * AI 消息：左侧渐变圆形头像 + 正文直接排在页面底色上（无气泡），更像阅读答案而非聊天贴纸。
  */
 @Composable
 private fun MessageItem(
@@ -539,7 +556,7 @@ private fun MessageItem(
     if (isUser) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             Surface(
-                shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp),
+                shape = UserBubbleShape,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.widthIn(max = 300.dp),
             ) {
@@ -547,27 +564,33 @@ private fun MessageItem(
                     text = message.content,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(
+                        horizontal = AppSpacing.md,
+                        vertical = AppSpacing.sm,
+                    ),
                 )
             }
         }
     } else {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
         ) {
+            // AI 头像同样用品牌渐变：它是「AI」这个身份的视觉锚点，
+            // 与空状态的大图标是同一个符号，用户能认出「这是同一个人」。
+            // 尺寸收进 AppSizes.avatar，不再写 32.dp。
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(AppSizes.avatar)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(Brush.linearGradient(LocalAppColors.current.brandGradient)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     AppIcons.Chat,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(17.dp),
+                    tint = Color.White,
+                    modifier = Modifier.size(AppSizes.iconSm),
                 )
             }
             Column(Modifier.weight(1f, fill = false)) {
@@ -578,26 +601,30 @@ private fun MessageItem(
                 )
                 if (generating) {
                     if (message.content.isEmpty()) {
-                        TypingDots(Modifier.padding(top = 8.dp))
+                        TypingDots(Modifier.padding(top = AppSpacing.sm))
                     }
                 } else if (question != null && message.content.isNotBlank()) {
-                    // 完成的 AI 回复且找得到对应问题：提供「存入题库」入口
+                    // 完成的 AI 回复且找得到对应问题：提供「存入题库」入口。
+                    // 热区补到 40dp 硬下限（原来只有一行 14dp 高的文字，非常难点）；
+                    // 用 minHeight 而不是固定 height，避免多语言下文字变大被裁。
                     Row(
-                        modifier = Modifier.padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .padding(top = AppSpacing.xs)
+                            .defaultMinSize(minHeight = AppSizes.minTouchTargetCompact)
+                            .clickable(onClick = onSaveToBank),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             AppIcons.Add,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(AppSizes.iconSm),
                         )
                         Text(
                             s.saveToBank,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clickable(onClick = onSaveToBank),
                         )
                     }
                 }
@@ -610,7 +637,7 @@ private fun MessageItem(
 @Composable
 private fun TypingDots(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "typing")
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
         repeat(3) { i ->
             val alpha by transition.animateFloat(
                 initialValue = 0.25f,
@@ -633,6 +660,58 @@ private fun TypingDots(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * 圆形动作键（麦克风 / 发送）。
+ *
+ * **视觉尺寸与热区分离**：圆看起来是 38dp（[AppSizes.inputActionButton]），
+ * 但外层容器是 44dp（[AppSizes.minTouchTarget]）—— 手指要够得着，
+ * 眼睛看到的又不必那么笨重。原来两者都是 38dp，`size(38.dp)` 直接把热区锁死在 38。
+ *
+ * [pressed] 与 [onClick] 二选一：
+ * - [onClick] —— 普通点击键（发送），内部用 `clickable` + 共享的 InteractionSource
+ * - [pressed] —— 自己写手势的键（麦克风，要同时处理短按与长按），
+ *   由调用方把「是否按住」传进来；这类控件不会发布 InteractionSource 事件
+ */
+@Composable
+private fun CircleActionButton(
+    containerColor: Color,
+    modifier: Modifier = Modifier,
+    pressed: Boolean? = null,
+    onClick: (() -> Unit)? = null,
+    gestureModifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val scaleModifier = if (pressed != null) Modifier.pressScale(pressed) else Modifier.pressScale(interaction)
+    val clickModifier = if (onClick != null) {
+        Modifier.clickable(
+            interactionSource = interaction,
+            indication = LocalIndication.current,
+            onClick = onClick,
+        )
+    } else {
+        Modifier
+    }
+    Box(
+        modifier = modifier
+            .size(AppSizes.minTouchTarget)
+            .then(scaleModifier)
+            .then(clickModifier)
+            .then(gestureModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(AppSizes.inputActionButton)
+                .clip(CircleShape)
+                .background(containerColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+    }
+}
+
 /** 悬浮胶囊输入栏：圆角输入框 + 麦克风键（短按免提 / 长按说话） + 圆形发送/停止键 */
 @Composable
 private fun InputRow(
@@ -648,13 +727,15 @@ private fun InputRow(
     onStop: () -> Unit,
 ) {
     val s = LocalStrings.current
+    // 麦克风是自绘手势，不发布 InteractionSource 事件，按住状态只能自己记
+    var micPressed by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
         verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
     ) {
         OutlinedTextField(
             value = text,
@@ -662,7 +743,9 @@ private fun InputRow(
             placeholder = { Text(if (listening) s.voiceListening else s.chatInputHint) },
             modifier = Modifier.weight(1f),
             maxLines = 5,
-            shape = RoundedCornerShape(22.dp),
+            // 输入框圆角与 AI 消息正文的排布对齐：取 shapes.large(18dp)。
+            // 原来写死 22dp，在 maxLines=5 撑高之后会变成一根「管子」，18dp 更像 iOS 的输入区
+            shape = MaterialTheme.shapes.large,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -682,67 +765,77 @@ private fun InputRow(
                 ),
                 label = "micAlpha",
             )
-            val (micBg, micTint) = if (listening) {
-                MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
+            val micBg = if (listening) {
+                MaterialTheme.colorScheme.errorContainer
             } else {
-                MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.outline
+                MaterialTheme.colorScheme.surfaceVariant
             }
-            Box(
-                modifier = Modifier
-                    .padding(bottom = 4.dp)
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(micBg)
-                    // 短按 = 免提开始/结束；长按 = 按住说话、松手结束（微信式）
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = { onMicTap() },
-                            onLongPress = { onMicHoldStart() },
-                            onPress = {
-                                try {
-                                    awaitRelease()
-                                } catch (_: Exception) {
-                                    // 手势被取消（如滚动手势接管）
-                                }
-                                onMicHoldEnd()
-                            },
-                        )
-                    },
-                contentAlignment = Alignment.Center,
+            val micTint = if (listening) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.outline
+            }
+            CircleActionButton(
+                containerColor = micBg,
+                modifier = Modifier.padding(bottom = AppSpacing.xs),
+                pressed = micPressed,
+                gestureModifier = Modifier.pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { onMicTap() },
+                        onLongPress = { onMicHoldStart() },
+                        onPress = {
+                            // 按下即反馈（WWDC 第一条规则）：这里手动记按住状态，
+                            // 因为 detectTapGestures 不像 clickable 那样发布 InteractionSource 事件
+                            micPressed = true
+                            try {
+                                awaitRelease()
+                            } catch (_: Exception) {
+                                // 手势被取消（如滚动手势接管）
+                            }
+                            micPressed = false
+                            onMicHoldEnd()
+                        },
+                    )
+                },
             ) {
                 Icon(
                     AppIcons.Mic,
                     contentDescription = s.voiceStart,
                     tint = micTint,
                     modifier = Modifier
-                        .size(19.dp)
+                        .size(AppSizes.iconMd)
                         .then(if (listening) Modifier.alpha(micAlpha) else Modifier),
                 )
             }
         }
         // 圆形动作键：生成中是红色停止，否则是主色发送
         val canSend = text.isNotBlank() && !generating
-        val (bg, tint) = when {
-            generating -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
-            canSend -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
-            else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.outline
+        val bg = when {
+            generating -> MaterialTheme.colorScheme.errorContainer
+            canSend -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.surfaceVariant
         }
-        Box(
-            modifier = Modifier
-                .padding(bottom = 4.dp)
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(bg)
-                .clickable {
-                    if (generating) onStop() else if (canSend) onSend()
-                },
-            contentAlignment = Alignment.Center,
+        val tint = when {
+            generating -> MaterialTheme.colorScheme.error
+            canSend -> MaterialTheme.colorScheme.onPrimary
+            else -> MaterialTheme.colorScheme.outline
+        }
+        CircleActionButton(
+            containerColor = bg,
+            modifier = Modifier.padding(bottom = AppSpacing.xs),
+            // 不可发送时不给点击回调 —— 原来即使条件不满足也绑着 clickable，
+            // 会照常显示涟漪，让人以为「点了但没反应」
+            onClick = when {
+                generating -> onStop
+                canSend -> onSend
+                else -> null
+            },
         ) {
             Icon(
                 if (generating) AppIcons.Stop else AppIcons.Send,
                 contentDescription = if (generating) s.chatStop else s.chatSend,
                 tint = tint,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(AppSizes.iconMd),
             )
         }
     }

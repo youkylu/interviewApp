@@ -1,5 +1,9 @@
 package com.interview.app.ui.list
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,16 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -38,7 +40,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.reflect.KClass
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.interview.app.domain.repository.QuestionRepository
@@ -48,10 +53,19 @@ import org.koin.compose.koinInject
 import com.interview.app.i18n.AppLanguage
 import com.interview.app.i18n.LocalLanguage
 import com.interview.app.i18n.LocalStrings
+import com.interview.app.ui.components.AppCard
 import com.interview.app.ui.components.AppIcons
+import com.interview.app.ui.theme.AppElevation
+import com.interview.app.ui.theme.AppSizes
+import com.interview.app.ui.theme.AppSpacing
+import com.interview.app.ui.theme.LocalAppColors
+import com.interview.app.ui.theme.pressScale
 
 /** 距离底部还剩多少条时就开始预加载下一页 */
 private const val PREFETCH_COUNT = 3
+
+/** FAB 的直径。56dp 是 M3 的标准值，热区远大于 44dp 下限 */
+private val FabSize = 56.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,7 +136,6 @@ fun QuestionListScreen(
                     Text(
                         if (language == AppLanguage.EN) category.displayNameEn else category.displayName,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
                     )
                 },
                 navigationIcon = {
@@ -136,14 +149,7 @@ fun QuestionListScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAddClick,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Icon(AppIcons.Add, contentDescription = s.addQuestion)
-            }
+            GradientFab(onClick = onAddClick, contentDescription = s.addQuestion)
         },
     ) { padding ->
         Column(
@@ -157,20 +163,35 @@ fun QuestionListScreen(
                     text = s.fallbackHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(
+                        start = AppSpacing.xl,
+                        end = AppSpacing.xl,
+                        top = AppSpacing.xs,
+                    ),
                 )
             }
 
+            // 搜索框改为「填充式」：之前是描边输入框，在描边卡片列表上方再压一个描边框，
+            // 页面里出现三种「框」互相打架。填充式无边框与设置页的表单、聊天输入栏统一。
             OutlinedTextField(
                 value = keyword,
                 onValueChange = { vm.dispatch(QuestionListIntent.SetKeyword(it)) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(
+                        horizontal = AppSpacing.lg,
+                        vertical = AppSpacing.sm,
+                    ),
                 placeholder = { Text(s.searchHint) },
                 leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = Color.Transparent,
+                ),
             )
 
             if (questions.isEmpty() && isLoading) {
@@ -179,30 +200,18 @@ fun QuestionListScreen(
                     CircularProgressIndicator()
                 }
             } else if (questions.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            AppIcons.Inbox,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.size(56.dp),
-                        )
-                        Text(
-                            s.emptyResult,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                    }
-                }
+                EmptyState(text = s.emptyResult)
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(
+                        start = AppSpacing.lg,
+                        end = AppSpacing.lg,
+                        top = AppSpacing.xs,
+                        bottom = AppSpacing.xxl,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
                 ) {
                     items(questions, key = { it.id }) { question ->
                         QuestionCard(question = question, onClick = { onQuestionClick(question.id) })
@@ -221,26 +230,72 @@ fun QuestionListScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 品牌渐变悬浮按钮。
+ *
+ * 为什么不用 `FloatingActionButton`：它只接受纯色 `containerColor`，拿不到渐变。
+ * 这里是全 App 唯一使用品牌渐变的两处之一（另一处是聊天页空状态的图标容器）——
+ * 渐变**只给需要被一眼看到的单一元素**，大面积使用会立刻廉价。
+ *
+ * 阴影在深色模式下自动去掉，与 [AppCard] 的处理一致。
+ */
+@Composable
+private fun GradientFab(onClick: () -> Unit, contentDescription: String) {
+    val dark = LocalAppColors.current.isDark
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .pressScale(interaction)
+            .size(FabSize)
+            // shadow 要在 clip 之前：它只是按给定形状画一层投影，不裁剪；
+            // 放在 clip 之后则会被同形状的裁剪吃掉一半。深色模式给 0。
+            .shadow(
+                elevation = if (dark) 0.dp else AppElevation.overlay,
+                shape = MaterialTheme.shapes.large,
+            )
+            .clip(MaterialTheme.shapes.large)
+            .background(
+                brush = Brush.linearGradient(LocalAppColors.current.brandGradient),
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            AppIcons.Add,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(AppSizes.iconLg),
+        )
+    }
+}
+
+/**
+ * 题目卡。
+ *
+ * 三处针对性修正：
+ * 1. 右侧箭头的颜色原是 `outlineVariant`（浅色 #E3E6EF）—— 白卡上对比度约 1.1:1，
+ *    基本等于看不见。指示「可点」的箭头必须用 `outline`。
+ * 2. 内边距原是 `start 16 / top 14 / bottom 14 / end 6`，`end=6` 是为了给箭头腾地方 ——
+ *    结果箭头离卡片边缘只有 6dp，视觉上像贴边。改为四周统一 [AppSpacing.lg]。
+ * 3. 卡片圆角改由 `MaterialTheme.shapes.medium` 提供，不再写 `RoundedCornerShape(14.dp)`。
+ */
 @Composable
 private fun QuestionCard(question: Question, onClick: () -> Unit) {
-    // 扁平风格：描边卡片，无阴影
-    OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        onClick = onClick,
-    ) {
+    AppCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 6.dp),
+                .padding(AppSpacing.lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = question.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -251,14 +306,36 @@ private fun QuestionCard(question: Question, onClick: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(top = AppSpacing.xs),
                     )
                 }
             }
             Icon(
                 AppIcons.ChevronRight,
                 contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(AppSizes.iconMd),
+            )
+        }
+    }
+}
+
+/** 空状态：图标 + 提示文字，上下留白用 tokens 统一 */
+@Composable
+private fun EmptyState(text: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                AppIcons.Inbox,
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.size(AppSizes.emptyStateIcon),
+            )
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = AppSpacing.md),
             )
         }
     }
@@ -274,12 +351,12 @@ private fun ListFooter(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 16.dp),
+            .padding(vertical = AppSpacing.lg),
         contentAlignment = Alignment.Center,
     ) {
         when {
             isLoading -> CircularProgressIndicator(
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(AppSizes.iconLg),
                 strokeWidth = 2.dp,
             )
             endReached -> Text(

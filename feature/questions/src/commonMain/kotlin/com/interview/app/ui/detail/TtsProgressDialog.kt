@@ -20,6 +20,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.interview.app.domain.repository.TtsState
 import com.interview.app.i18n.LocalStrings
+import com.interview.app.ui.theme.AppSpacing
+import com.interview.app.ui.theme.tabular
 
 private const val BYTES_PER_MB = 1024 * 1024
 
@@ -52,10 +54,10 @@ internal fun TtsProgressDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
                 ) {
                     if (fraction != null) {
                         LinearProgressIndicator(
@@ -69,7 +71,9 @@ internal fun TtsProgressDialog(
                             text = "${(fraction * 100).toInt()}%",
                             modifier = Modifier.widthIn(min = 40.dp),
                             textAlign = TextAlign.End,
-                            style = MaterialTheme.typography.bodyMedium,
+                            // 等宽数字：右侧百分比从小到大变化时宽度不再变，
+                            // 进度条也就不会被推着左右伸缩（原来靠 min = 40.dp 硬撑，超过 3 位数还是会抖）
+                            style = MaterialTheme.typography.bodyMedium.tabular(),
                         )
                     } else {
                         LinearProgressIndicator(

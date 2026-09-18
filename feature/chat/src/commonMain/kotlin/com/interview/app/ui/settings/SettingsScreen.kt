@@ -1,6 +1,7 @@
 package com.interview.app.ui.settings
 
 import com.interview.app.ui.chat.ChatIntent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,10 +55,17 @@ import com.interview.app.domain.repository.OnDeviceModelInfo
 import org.koin.compose.koinInject
 import com.interview.app.i18n.LocalStrings
 import com.interview.app.ui.chat.ChatViewModel
+import com.interview.app.ui.components.AppCard
 import com.interview.app.ui.components.AppIcons
+import com.interview.app.ui.theme.AppMotion
+import com.interview.app.ui.theme.AppRadius
+import com.interview.app.ui.theme.AppSizes
+import com.interview.app.ui.theme.AppSpacing
+import com.interview.app.ui.theme.LocalAppColors
+import com.interview.app.ui.theme.tabular
 
 /**
- * 设置页：豆包式 iOS 风格 —— 灰底 + 白色圆角分组卡片 + 行内紧凑控件。
+ * 设置页：豆包式 iOS 风格 —— 灰底 + 圆角分组卡片 + 行内紧凑控件。
  * 所有修改即时保存（ChatViewModel.updateSettings 落偏好存储）。
  */
 @Composable
@@ -72,7 +80,7 @@ fun SettingsScreen(vm: ChatViewModel) {
         topBar = {
             TopAppBar(
                 title = {
-                    Text(s.settingsTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(s.settingsTitle, style = MaterialTheme.typography.titleLarge)
                 },
             )
         },
@@ -82,18 +90,25 @@ fun SettingsScreen(vm: ChatViewModel) {
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .padding(horizontal = AppSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xxl),
         ) {
             // ---- 错误提示条：下载 / 加载失败必须可见（否则点了没反应）----
             state.error?.let { err ->
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = AppSpacing.lg),
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(
+                            start = AppSpacing.md,
+                            end = AppSpacing.xs,
+                            top = AppSpacing.xs,
+                            bottom = AppSpacing.xs,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SelectionContainer(modifier = Modifier.weight(1f)) {
@@ -103,12 +118,18 @@ fun SettingsScreen(vm: ChatViewModel) {
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
                         }
-                        IconButton(onClick = { vm.dispatch(ChatIntent.ConsumeError) }, modifier = Modifier.size(32.dp)) {
+                        // 图标视觉尺寸仍是小的，但热区补到 44dp ——
+                        // 原先 `.size(32.dp)` 把热区压到 32dp，且这是「关闭错误提示」
+                        // 唯一的出口，太难点等于错误消不掉
+                        IconButton(
+                            onClick = { vm.dispatch(ChatIntent.ConsumeError) },
+                            modifier = Modifier.size(AppSizes.minTouchTarget),
+                        ) {
                             Icon(
                                 AppIcons.Close,
                                 contentDescription = s.cancel,
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(AppSizes.iconSm),
                             )
                         }
                     }
@@ -116,33 +137,35 @@ fun SettingsScreen(vm: ChatViewModel) {
             }
 
             // ---- 大模型配置：推理来源分段控件 ----
-            GroupHeader(s.sectionModel)
-            GroupCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SegmentedControl(
-                        options = listOf(
-                            AppIcons.Cloud to s.segRemote,
-                            AppIcons.Chip to s.segOnDevice,
-                        ),
-                        selectedIndex = if (state.settings.source == ChatSource.REMOTE) 0 else 1,
-                        onSelect = { i ->
-                            vm.dispatch(
-                                ChatIntent.UpdateSettings { it.copy(source = if (i == 0) ChatSource.REMOTE else ChatSource.ON_DEVICE) },
-                            )
-                        },
-                    )
-                    Text(
-                        text = if (state.settings.source == ChatSource.REMOTE) s.sourceRemote else s.sourceOnDevice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                GroupHeader(s.sectionModel)
+                GroupCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
+                        SegmentedControl(
+                            options = listOf(
+                                AppIcons.Cloud to s.segRemote,
+                                AppIcons.Chip to s.segOnDevice,
+                            ),
+                            selectedIndex = if (state.settings.source == ChatSource.REMOTE) 0 else 1,
+                            onSelect = { i ->
+                                vm.dispatch(
+                                    ChatIntent.UpdateSettings { it.copy(source = if (i == 0) ChatSource.REMOTE else ChatSource.ON_DEVICE) },
+                                )
+                            },
+                        )
+                        Text(
+                            text = if (state.settings.source == ChatSource.REMOTE) s.sourceRemote else s.sourceOnDevice,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
             // ---- 远程 API 参数（仅远程模式下显示）----
             if (state.settings.source == ChatSource.REMOTE) {
                 GroupCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
                         FilledField(
                             label = s.labelBaseUrl,
                             value = state.settings.remoteBaseUrl,
@@ -159,7 +182,7 @@ fun SettingsScreen(vm: ChatViewModel) {
                             value = state.settings.remoteModel,
                             onValueChange = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(remoteModel = v.trim()) }) },
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
                             NumericField(
                                 label = s.labelTemperature,
                                 value = state.settings.temperature,
@@ -181,126 +204,135 @@ fun SettingsScreen(vm: ChatViewModel) {
 
             // ---- 端侧模型（仅端侧模式下显示，与上方远程 API 参数区块的显隐逻辑对称）----
             if (state.settings.source == ChatSource.ON_DEVICE) {
-                GroupHeader(s.sectionOnDevice)
-                GroupCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // 状态行：彩色圆点 + 描述
-                        val (dotColor, statusText) = when {
-                            state.onDeviceLoading -> MaterialTheme.colorScheme.tertiary to s.hintModelLoading
-                            state.onDeviceLoaded -> Color(0xFF34A853) to s.hintModelLoaded
-                            else -> MaterialTheme.colorScheme.outline to s.hintModelNotLoaded
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor),
-                            )
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-
-                        // 加载 / 卸载：行内紧凑按钮（不再各占一整行）
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(
-                                onClick = { vm.dispatch(ChatIntent.LoadOnDeviceModel) },
-                                enabled = !state.onDeviceLoading,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                    GroupHeader(s.sectionOnDevice)
+                    GroupCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
+                            // 状态行：彩色圆点 + 描述
+                            val extra = LocalAppColors.current
+                            val (dotColor, statusText) = when {
+                                state.onDeviceLoading -> MaterialTheme.colorScheme.tertiary to s.hintModelLoading
+                                state.onDeviceLoaded -> extra.success to s.hintModelLoaded
+                                else -> extra.neutralEmphasis to s.hintModelNotLoaded
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
                             ) {
-                                Text(s.btnLoadModel, style = MaterialTheme.typography.labelLarge)
-                            }
-                            if (state.onDeviceLoaded) {
-                                TextButton(
-                                    onClick = { vm.dispatch(ChatIntent.UnloadOnDeviceModel) },
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                ) {
-                                    Text(s.btnUnloadModel, style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
-                        }
-
-                        FilledField(
-                            label = s.labelModelPath + "（" + modelInfo.fileExtension + "）",
-                            value = state.settings.onDeviceModelPath,
-                            onValueChange = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(onDeviceModelPath = v.trim()) }) },
-                        )
-
-                        // 默认模型下载：左标签右紧凑按钮；下载中变进度条 + 实时字节数
-                        if (state.downloadProgress != null) {
-                            val p = state.downloadProgress ?: 0f
-                            val bytesText = if (state.downloadTotal > 0) {
-                                "${formatMb(state.downloadBytes)} / ${formatMb(state.downloadTotal)}"
-                            } else {
-                                formatMb(state.downloadBytes)
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    LinearProgressIndicator(
-                                        progress = { p },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(3.dp)),
-                                    )
-                                    Text(
-                                        "${(p * 100).toInt()}%",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Text(
-                                    bytesText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor),
                                 )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+
+                            // 加载 / 卸载：行内紧凑按钮（不再各占一整行）
+                            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                                FilledTonalButton(
+                                    onClick = { vm.dispatch(ChatIntent.LoadOnDeviceModel) },
+                                    enabled = !state.onDeviceLoading,
+                                    contentPadding = PaddingValues(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
                                 ) {
-                                    TextButton(onClick = { vm.dispatch(ChatIntent.CancelDownload) }) {
-                                        Text(s.chatStop, color = MaterialTheme.colorScheme.error)
+                                    Text(s.btnLoadModel, style = MaterialTheme.typography.labelLarge)
+                                }
+                                if (state.onDeviceLoaded) {
+                                    TextButton(
+                                        onClick = { vm.dispatch(ChatIntent.UnloadOnDeviceModel) },
+                                        contentPadding = PaddingValues(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
+                                    ) {
+                                        Text(s.btnUnloadModel, style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
                             }
-                        } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(s.defaultModel, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        text = modelInfo.defaultUrl.substringAfterLast('/'),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                    )
+
+                            FilledField(
+                                label = s.labelModelPath + "（" + modelInfo.fileExtension + "）",
+                                value = state.settings.onDeviceModelPath,
+                                onValueChange = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(onDeviceModelPath = v.trim()) }) },
+                            )
+
+                            // 默认模型下载：左标签右紧凑按钮；下载中变进度条 + 实时字节数
+                            if (state.downloadProgress != null) {
+                                val p = state.downloadProgress ?: 0f
+                                val bytesText = if (state.downloadTotal > 0) {
+                                    "${formatMb(state.downloadBytes)} / ${formatMb(state.downloadTotal)}"
+                                } else {
+                                    formatMb(state.downloadBytes)
                                 }
-                                FilledTonalButton(
-                                    onClick = {
-                                        val name = modelInfo.defaultUrl.substringAfterLast('/')
-                                        val dir = modelInfo.defaultDirectory()
-                                        vm.dispatch(ChatIntent.DownloadModel(modelInfo.defaultUrl, "$dir/$name"))
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                ) {
-                                    Icon(
-                                        AppIcons.Download,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
+                                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+                                    ) {
+                                        LinearProgressIndicator(
+                                            progress = { p },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(AppRadius.pill)),
+                                        )
+                                        // 等宽数字：百分比从 9% 跳到 10% 时宽度不变，进度条旁不会左右抖
+                                        Text(
+                                            "${(p * 100).toInt()}%",
+                                            style = MaterialTheme.typography.labelMedium.tabular(),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    // 字节数每 200ms 变一次，是最需要 tabular 的地方
+                                    Text(
+                                        bytesText,
+                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
                                     )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(s.download, style = MaterialTheme.typography.labelLarge)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                    ) {
+                                        TextButton(
+                                            onClick = { vm.dispatch(ChatIntent.CancelDownload) },
+                                            // 取消下载是个「止损」动作，热区给足
+                                            modifier = Modifier.height(AppSizes.minTouchTarget),
+                                        ) {
+                                            Text(s.chatStop, color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(s.defaultModel, style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            text = modelInfo.defaultUrl.substringAfterLast('/'),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            val name = modelInfo.defaultUrl.substringAfterLast('/')
+                                            val dir = modelInfo.defaultDirectory()
+                                            vm.dispatch(ChatIntent.DownloadModel(modelInfo.defaultUrl, "$dir/$name"))
+                                        },
+                                        contentPadding = PaddingValues(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
+                                    ) {
+                                        Icon(
+                                            AppIcons.Download,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(AppSizes.iconSm),
+                                        )
+                                        Spacer(Modifier.width(AppSpacing.xs))
+                                        Text(s.download, style = MaterialTheme.typography.labelLarge)
+                                    }
                                 }
                             }
                         }
@@ -320,60 +352,80 @@ private fun GroupHeader(text: String) {
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 8.dp),
+        modifier = Modifier.padding(start = AppSpacing.sm),
     )
 }
 
-/** iOS 内嵌分组卡片：白底（surfaceContainer）+ 大圆角、无边框 */
+/**
+ * 分组卡片。改造后与题库列表卡、详情分区卡**共用同一个 [AppCard]** ——
+ * 原先这里是无边框的纯色 Surface（iOS 分组列表的做法），
+ * 但它和题库卡片同屏出现时（ChatScreen 的存题库弹窗里能看到两套风格变体）风格不一致，
+ * 现在统一成「白底 + 1px 描边 + 极轻阴影」，全 App 只认一种卡片。
+ */
 @Composable
 private fun GroupCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(AppSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
             content = content,
         )
     }
 }
 
-/** iOS 分段控件：灰色滑轨 + 白色选中块 */
+/**
+ * iOS 分段控件：灰色滑轨 + 白色选中块。
+ *
+ * 三处修正：
+ * 1. **同心圆角**：外框圆角与内块圆角、内边距三者必须满足 `外 = 内 + padding`。
+ *    原来是外 10 / padding 3 / 内 8 —— 10 ≠ 8 + 3，角落两条弧线会互相挤。
+ *    现在外取 `shapes.small`(10)，内用 [AppRadius.concentric] 算出 7，公式成立。
+ * 2. **热区**：高度 40dp → [AppSizes.minTouchTarget]（44dp）。分段控件是设置页
+ *    最主要的操作，40dp 差一点点就是「偶尔点不中」。
+ * 3. **选中态过渡**改为弹簧动画（`AppMotion.sheetAs()`）。原来是瞬间切换；
+ *    弹簧的好处是快速连点时能从当前颜色接着走，不会闪。
+ */
 @Composable
 private fun SegmentedControl(
     options: List<Pair<ImageVector, String>>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
+    val trackShape = MaterialTheme.shapes.small
+    val padding = 3.dp
+    val thumbShape = RoundedCornerShape(AppRadius.concentric(AppRadius.small, padding))
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(10.dp),
+        shape = trackShape,
         modifier = Modifier
             .fillMaxWidth()
-            .height(40.dp),
+            .height(AppSizes.minTouchTarget),
     ) {
-        Row(Modifier.fillMaxSize().padding(3.dp)) {
+        Row(Modifier.fillMaxSize().padding(padding)) {
             options.forEachIndexed { i, (icon, label) ->
                 val selected = i == selectedIndex
+                val thumbColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
+                    animationSpec = AppMotion.sheetAs(),
+                    label = "segmentThumb",
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent)
+                        .clip(thumbShape)
+                        .background(thumbColor)
                         .clickable { onSelect(i) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
                     ) {
                         Icon(
                             icon,
                             contentDescription = null,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(AppSizes.iconSm),
                             tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
@@ -390,7 +442,11 @@ private fun SegmentedControl(
     }
 }
 
-/** 填充式输入框：浅灰底无边框（iOS 表单风格），替代原来的描边输入框 */
+/**
+ * 填充式输入框：浅灰底无边框（iOS 表单风格）。
+ * 圆角改取 `shapes.small`，与题库搜索框、详情页编辑框统一 ——
+ * 原先这里是 10dp、搜索框 12dp、详情编辑框 12dp，三个「长得一样」的输入框三个圆角。
+ */
 @Composable
 private fun FilledField(
     label: String,
@@ -405,10 +461,10 @@ private fun FilledField(
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         visualTransformation = visualTransformation,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.small,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             focusedBorderColor = Color.Transparent,
             unfocusedBorderColor = Color.Transparent,
         ),
@@ -438,10 +494,10 @@ private fun <T : Number> NumericField(
         label = { Text(label, style = MaterialTheme.typography.labelSmall) },
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.small,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             focusedBorderColor = Color.Transparent,
             unfocusedBorderColor = Color.Transparent,
         ),

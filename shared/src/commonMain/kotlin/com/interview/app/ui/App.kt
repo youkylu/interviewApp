@@ -1,9 +1,12 @@
 package com.interview.app.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -15,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -114,25 +118,36 @@ fun App() {
             Scaffold(
                 bottomBar = {
                     if (isTopLevel && !imeVisible) {
-                        NavigationBar {
-                            NavigationBarItem(
-                                selected = destination?.hasRoute<QuestionHomeRoute>() == true,
-                                onClick = { navigateTab(nav, QuestionHomeRoute) },
-                                icon = { Icon(AppIcons.Code, contentDescription = s.tabBank) },
-                                label = { Text(s.tabBank) },
-                            )
-                            NavigationBarItem(
-                                selected = destination?.hasRoute<ChatRoute>() == true,
-                                onClick = { navigateTab(nav, ChatRoute) },
-                                icon = { Icon(AppIcons.Chat, contentDescription = s.tabChat) },
-                                label = { Text(s.tabChat) },
-                            )
-                            NavigationBarItem(
-                                selected = destination?.hasRoute<SettingsRoute>() == true,
-                                onClick = { navigateTab(nav, SettingsRoute) },
-                                icon = { Icon(AppIcons.Settings, contentDescription = s.tabSettings) },
-                                label = { Text(s.tabSettings) },
-                            )
+                        Column {
+                            // 分割线 + 去掉 tonalElevation：
+                            // NavigationBar 默认 tonalElevation 是 3dp，M3 会据此把
+                            // surfaceTint（默认 = primary，本项目是靛蓝）混进底色 ——
+                            // 底栏因此泛紫，和上方的白卡放在一起显得脏。
+                            // 自己画一条 1px 分割线，层次清楚且颜色可控。
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                tonalElevation = 0.dp,
+                            ) {
+                                NavigationBarItem(
+                                    selected = destination?.hasRoute<QuestionHomeRoute>() == true,
+                                    onClick = { navigateTab(nav, QuestionHomeRoute) },
+                                    icon = { Icon(AppIcons.Code, contentDescription = s.tabBank) },
+                                    label = { Text(s.tabBank) },
+                                )
+                                NavigationBarItem(
+                                    selected = destination?.hasRoute<ChatRoute>() == true,
+                                    onClick = { navigateTab(nav, ChatRoute) },
+                                    icon = { Icon(AppIcons.Chat, contentDescription = s.tabChat) },
+                                    label = { Text(s.tabChat) },
+                                )
+                                NavigationBarItem(
+                                    selected = destination?.hasRoute<SettingsRoute>() == true,
+                                    onClick = { navigateTab(nav, SettingsRoute) },
+                                    icon = { Icon(AppIcons.Settings, contentDescription = s.tabSettings) },
+                                    label = { Text(s.tabSettings) },
+                                )
+                            }
                         }
                     }
                 },

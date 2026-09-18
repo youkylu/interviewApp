@@ -1,14 +1,17 @@
 package com.interview.app.ui.detail
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.rememberScrollState
@@ -21,7 +24,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -43,7 +45,6 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.interview.app.domain.Category
@@ -56,8 +57,13 @@ import com.interview.app.domain.usecase.DeleteQuestionUseCase
 import com.interview.app.domain.usecase.SaveQuestionUseCase
 import org.koin.compose.koinInject
 import com.interview.app.i18n.LocalStrings
+import com.interview.app.ui.components.AppCard
 import com.interview.app.ui.components.AppIcons
 import com.interview.app.ui.components.MarkdownText
+import com.interview.app.ui.theme.AppRadius
+import com.interview.app.ui.theme.AppSizes
+import com.interview.app.ui.theme.AppSpacing
+import com.interview.app.ui.theme.pressScale
 
 /** 进度对话框的防闪延迟：准备阶段短于这个时长就不弹框 */
 private const val TTS_DIALOG_DELAY_MS = 300L
@@ -131,7 +137,6 @@ fun QuestionDetailScreen(
                     Text(
                         if (isNew) s.newQuestion else (state.shown?.title ?: s.questionFallback),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )
                 },
@@ -179,7 +184,12 @@ fun QuestionDetailScreen(
                 LanguageTabs(
                     selected = state.shown?.lang ?: state.base?.lang ?: "",
                     onSelect = { vm.dispatch(QuestionDetailIntent.SwitchLanguage(it)) },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(
+                        start = AppSpacing.lg,
+                        end = AppSpacing.lg,
+                        top = AppSpacing.xs,
+                        bottom = AppSpacing.sm,
+                    ),
                 )
             }
             if (state.isEditing) {
@@ -237,7 +247,15 @@ fun QuestionDetailScreen(
     }
 }
 
-/** 中英对照切换 Tab：两个等宽药丸按钮，选中态填充主色 */
+/**
+ * 中英对照切换 Tab。
+ *
+ * 两处修正：
+ * 1. 高度固定到 [AppSizes.minTouchTarget]（44dp）。原先是 `padding(vertical = 8.dp)`，
+ *    实际高度约 36dp —— 不到触控热区下限，这是全 App 最常被点的一组控件之一。
+ * 2. 加了按压反馈。原先只有涟漪，且因为背景是自绘的 `background()`，
+ *    涟漪被圆角裁剪后几乎看不见，点下去基本没感觉。
+ */
 @Composable
 private fun LanguageTabs(
     selected: String,
@@ -247,23 +265,33 @@ private fun LanguageTabs(
     val s = LocalStrings.current
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
     ) {
         listOf("zh" to s.langZh, "en" to s.langEn).forEach { (code, label) ->
             val isSelected = code == selected
-            val borderColor =
-                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            val shape = RoundedCornerShape(AppRadius.pill)
+            val interaction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(20.dp))
+                    .height(AppSizes.minTouchTarget)
+                    .pressScale(interaction)
+                    .clip(shape)
                     .background(
                         if (isSelected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.background,
+                        else MaterialTheme.colorScheme.surfaceContainer,
                     )
-                    .border(1.dp, borderColor, RoundedCornerShape(20.dp))
-                    .clickable { onSelect(code) }
-                    .padding(vertical = 8.dp),
+                    .border(
+                        width = 1.dp,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outlineVariant,
+                        shape = shape,
+                    )
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = LocalIndication.current,
+                        onClick = { onSelect(code) },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -272,7 +300,6 @@ private fun LanguageTabs(
                     textAlign = TextAlign.Center,
                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
         }
@@ -286,17 +313,17 @@ private fun ViewContent(question: Question?, modifier: Modifier) {
     Column(
         modifier = modifier
             .verticalScroll(scroll)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
     ) {
         if (question == null) {
             Text(s.notFound)
             return
         }
+        // 字重由 AppTypography.headlineSmall（Bold）提供
         Text(
             text = question.title,
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
         )
         if (question.summary.isNotBlank()) {
             Text(
@@ -312,20 +339,16 @@ private fun ViewContent(question: Question?, modifier: Modifier) {
 
 @Composable
 private fun Section(label: String, text: String) {
-    // 扁平分区：描边卡片 + 顶部标签行
-    OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+    // 静态卡片（不可点）：显式传 onClick = null，避免长段落被套上按压反馈
+    AppCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(AppSpacing.lg)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
             )
             HorizontalDivider(
-                modifier = Modifier.padding(vertical = 10.dp),
+                modifier = Modifier.padding(vertical = AppSpacing.sm),
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
             // 富文本渲染：标题/列表/代码块/行内代码/粗体等，纯文本也能正常显示
@@ -348,8 +371,8 @@ private fun EditContent(
     Column(
         modifier = modifier
             .verticalScroll(scroll)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
     ) {
         OutlinedTextField(
             value = draft?.title ?: "",
@@ -357,7 +380,7 @@ private fun EditContent(
             label = { Text(s.fieldTitle) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.small,
         )
         OutlinedTextField(
             value = draft?.summary ?: "",
@@ -365,7 +388,7 @@ private fun EditContent(
             label = { Text(s.fieldSummary) },
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.small,
         )
         OutlinedTextField(
             value = draft?.content ?: "",
@@ -373,7 +396,7 @@ private fun EditContent(
             label = { Text(s.fieldContent) },
             modifier = Modifier.fillMaxWidth(),
             minLines = 4,
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.small,
         )
         OutlinedTextField(
             value = draft?.answer ?: "",
@@ -381,7 +404,7 @@ private fun EditContent(
             label = { Text(s.fieldAnswer) },
             modifier = Modifier.fillMaxWidth(),
             minLines = 6,
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.small,
         )
     }
 }

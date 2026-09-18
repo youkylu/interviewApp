@@ -71,13 +71,27 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - **`MarkdownText` 是自写的 GFM 子集渲染器，不支持表格**：支持标题/段落/有序无序列表/围栏代码块/行内代码/粗体斜体删除线/引用/分割线/链接。写题库答案**禁止用表格**（会落到 else 分支被逐子节点渲染成一堆散行），对比改用列表。
 - **自绘图标套路**（`AppIcons.kt`，不引 material-icons-extended）：圆用两段半圆弧拼（起终点相距 2r，`A r r 0 0 1` 各画半个）、连线用矩形，所有子路径**同向（顺时针）**绘制靠 NonZero 求并集。目视验证：`qlmanage -t` 在沙箱下失败，改用**无头 Chrome** 截图再看（`--headless=new --screenshot=… file:///x.svg`，SVG 里 width/height 写 240 + viewBox `0 0 24 24` 即 10 倍放大）。
 
-## 视觉层现状与设计类技能（2026-09-18）
-- **现状：没有集中的视觉层**。颜色散在各 Screen（`HomeScreen.styleOf()` 硬编码 hex）、圆角与间距各写各的，改动前应先收敛到 `core/ui` 的 theme 层（MaterialTheme + 自定义 tokens）。这是「样式不够酷炫」的根因，不是缺 skill。
-- 已装两个设计类技能（`~/.workbuddy/skills/`，用户级）：
-  - `ui-ux-design-system` — 五域检索 + 反模式过滤，输出 PATTERN/STYLE/COLORS/TYPOGRAPHY/KEY EFFECTS/AVOID/CHECKLIST 七块设计系统。选型标准：**产出「规范」的可用，「产出 HTML/CSS」的不可用**。
-  - `apple-design` — WWDC 流体交互，弹簧参数（移动 1.0/0.4s、旋转 0.8/0.4s、sheet 0.8/0.3s）、动量投射 `project()`、橡胶边界、毛玻璃、光学字号。弹簧模型与 Compose `spring()` 一一对应。
+## 视觉层（2026-09-18 重构完成）
+`core/ui/src/commonMain/kotlin/com/interview/app/ui/theme/` 是**全 App 唯一主题装配点**，页面里**不应再出现** `Color(0xFF…)` 与 `RoundedCornerShape(12.dp)` 这类字面量：
+- `AppTokens.kt` — `AppSpacing`(8 档) / `AppRadius`(tiny6/small10/card14/cardLarge18/sheet24 + `concentric(outer,padding)` 公式) / `AppSizes`(minTouchTarget 44 / minTouchTargetCompact 40 / 图标) / `AppMotion`(standard ζ1.0·k700、sheet ζ0.8·k900、press ζ1.0·k2200、pressScale 0.96、enter220/exit150，另有泛型版 `standardAs()/sheetAs()` 供颜色动画用)。
+- `AppColors.kt` — 品牌色 + 深浅 ColorScheme + `AppExtraColors`(isDark / category / brandGradient / success / warning / neutralEmphasis) + `LocalAppColors`。6 个分类色在 `LightCategory`/`DarkCategory` 两张表里，**新增分类要在这里补色**。
+- `AppTypography.kt` — 字阶 + `TextStyle.tabular()`。
+- `AppModifiers.kt` — `AppShapes`(挂 MaterialTheme.shapes)、`AppElevation`、`Modifier.pressScale(...)`。
+- `components/AppCard.kt` — 统一卡片（形状/描边/阴影/按压反馈/深色去阴影）。新页面直接用 `AppCard`，别再引 `OutlinedCard`。
+
+**CSS 规则 → Compose 对应**（做样式时按这张表翻）：`text-wrap: balance`→`LineBreak.Heading`（只给标题档）；`text-wrap: pretty`→`LineBreak.Paragraph`（给短正文与标签，**长答案正文不设**）；`tabular-nums`→`fontFeatureSettings = "tnum"`；`outer=inner+padding`→自算 `AppRadius.concentric`；动效可中断→用弹簧不用 `tween(固定时长)`。
+
+**`Modifier.pressScale` 的两个要点**：① 读 `scale` 必须在 `graphicsLayer` 的 lambda **内**，否则每秒几十次按压变化会全组件重组；② 有 `InteractionSource` 与 `Boolean` 两个重载 —— **自绘手势的控件（如聊天页麦克风 `pointerInput + detectTapGestures`）不会发布 InteractionSource 事件**，只能用 Boolean 版自己记按住状态。
+
+## 设计类技能（`~/.workbuddy/skills/`，用户级，三个都装好了）
+- `ui-ux-design-system` — 定方向：五域检索 + 反模式过滤，输出 PATTERN/STYLE/COLORS/TYPOGRAPHY/KEY EFFECTS/AVOID/CHECKLIST。本品类（开发者工具）的反模式是**「AI 紫粉渐变」**，渐变只走 indigo→violet 冷区。
+- `apple-design` — 定动效：WWDC 弹簧参数表（移动 1.0/0.4s、旋转 0.8/0.4s、sheet 0.8/0.3s）+ 动量投射 `project()`（滚动 0.998 / 干脆 0.99）+ 橡胶边界。
+- `zxh-make-interfaces-feel-better` — 定细节：同心圆角、图标光学对齐、边框 vs 阴影分工、换行、等宽数字、热区 40/44、按压 0.96。**纯 CSS 语境但每条都能翻成 Compose**（见上表）。
 - **技能发现入口**：内置市场（`workbuddy_marketplace_skill`，**只支持单关键词**，多词查询返回 0）。SkillHub 的 `lightmake.site` 语义搜索**已失效**（任何查询都返回同一批热门技能、score 恒为 0.05），别用。
-- 装市场技能后要**审包**：本次两个包无风险，但踩到 ① 文件名用 U+2011 非断行连字符（手敲路径必失败）② 声称引用的 WWDC 规则文件与评审模板逐字节相同（引用是空的）。装完顺手核一遍「SKILL.md 里的 `@references/...` 是否真能解析」和「参考文件是否有实质内容」。
+- 装完要**审包**：① 文件名是否用了 U+2011 非断行连字符（手敲路径必失败）② `@references/...` 是否真能解析、参考文件是否有实质内容（踩过一个包声称的 WWDC 规则文件与评审模板逐字节相同，等于空壳）。
+
+## 查 Compose 新 API 是否可用的快办法
+`~/.gradle/caches/modules-2/files-2.1/androidx.compose.<域>/<模块>-android/<版本>/*/*.aar` → 取内层 `classes.jar` → `javap -classpath`。比跑一次完整构建快得多。查是否实验 API 用 `javap -v | grep -i Experimental`。本项目已验证：`LineBreak.Heading/Paragraph` 存在且非实验；`TextStyle.fontFeatureSettings` 是 **String? 属性**（没有 `FontFeatureSettings` 这个类）。
 
 ## 用户协作偏好
 - 决策类问题直接选推荐项，但会质疑结构性设计——主动解释「为什么这么分」。
