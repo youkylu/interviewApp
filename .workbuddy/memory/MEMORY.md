@@ -71,6 +71,14 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - **`MarkdownText` 是自写的 GFM 子集渲染器，不支持表格**：支持标题/段落/有序无序列表/围栏代码块/行内代码/粗体斜体删除线/引用/分割线/链接。写题库答案**禁止用表格**（会落到 else 分支被逐子节点渲染成一堆散行），对比改用列表。
 - **自绘图标套路**（`AppIcons.kt`，不引 material-icons-extended）：圆用两段半圆弧拼（起终点相距 2r，`A r r 0 0 1` 各画半个）、连线用矩形，所有子路径**同向（顺时针）**绘制靠 NonZero 求并集。目视验证：`qlmanage -t` 在沙箱下失败，改用**无头 Chrome** 截图再看（`--headless=new --screenshot=… file:///x.svg`，SVG 里 width/height 写 240 + viewBox `0 0 24 24` 即 10 倍放大）。
 
+## 视觉层现状与设计类技能（2026-09-18）
+- **现状：没有集中的视觉层**。颜色散在各 Screen（`HomeScreen.styleOf()` 硬编码 hex）、圆角与间距各写各的，改动前应先收敛到 `core/ui` 的 theme 层（MaterialTheme + 自定义 tokens）。这是「样式不够酷炫」的根因，不是缺 skill。
+- 已装两个设计类技能（`~/.workbuddy/skills/`，用户级）：
+  - `ui-ux-design-system` — 五域检索 + 反模式过滤，输出 PATTERN/STYLE/COLORS/TYPOGRAPHY/KEY EFFECTS/AVOID/CHECKLIST 七块设计系统。选型标准：**产出「规范」的可用，「产出 HTML/CSS」的不可用**。
+  - `apple-design` — WWDC 流体交互，弹簧参数（移动 1.0/0.4s、旋转 0.8/0.4s、sheet 0.8/0.3s）、动量投射 `project()`、橡胶边界、毛玻璃、光学字号。弹簧模型与 Compose `spring()` 一一对应。
+- **技能发现入口**：内置市场（`workbuddy_marketplace_skill`，**只支持单关键词**，多词查询返回 0）。SkillHub 的 `lightmake.site` 语义搜索**已失效**（任何查询都返回同一批热门技能、score 恒为 0.05），别用。
+- 装市场技能后要**审包**：本次两个包无风险，但踩到 ① 文件名用 U+2011 非断行连字符（手敲路径必失败）② 声称引用的 WWDC 规则文件与评审模板逐字节相同（引用是空的）。装完顺手核一遍「SKILL.md 里的 `@references/...` 是否真能解析」和「参考文件是否有实质内容」。
+
 ## 用户协作偏好
 - 决策类问题直接选推荐项，但会质疑结构性设计——主动解释「为什么这么分」。
 - 不喜欢验证阶段被弹窗/占屏打扰（不跑桌面窗口、不启模拟器）。
