@@ -50,6 +50,10 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - 种子在 `core/data/src/commonMain/composeResources/files/seed_<分类>.json`（中）+ `seed_<分类>_en.json`（英），首启动导入；按 **(category, title, lang)** 增量补录 + 内容不一致自动刷新（userModified=1 跳过）。**改种子 title 会重复导入，禁止**。
   - 去重键**必须带 category**（2026-09-18 修）：frontend 与 harmony 都有「Promise 与 async/await」，只按 title+lang 建索引会让两条种子命中同一行、每次启动互相覆盖内容。
   - **新增分类要动 4 处**：`Category` 枚举 → `SeedLoader.SEED_BASES` → `HomeScreen.styleOf()`（穷尽 `when`，漏了直接编译失败）→ `AppIcons` 自绘图标。
+  - **答案内容标准＝四段式面试稿**（2026-09-20 起，**全 6 分类已达标**）：`**一句话**` → 4-5 条 `- **加粗小标题**：` → 顶层代码块（android 用 ```kotlin、frontend 用 ```javascript、系统设计用 ```text）→ `**加分点**`，英文对应 `**In one sentence**` / `**Bonus points**`，每题 800-1200 字，**禁用表格**（MarkdownText 不支持 GFM 表格）。分类题量：android 177（含 168-177 源码题）/ git / frontend 59 / harmony 54 / ios 65 / system_design 45，共 446 题双语。批量流程与校验清单见 skill `bilingual-seed-batch`。
+  - 改种子内容时**只替换 summary/answer（content 可不动）**，key/顺序/title/category 必须逐位不变；收尾用 `git show HEAD:<seed>` 比对 title 序列，并核对 APK 内资产字节数与源文件相等。
+  - **英文答案必须零 CJK**（EN 文件里出现汉字即回归）；中英答案不得互相串味（zh 里不许出现 `**In one sentence**`，en 里不许出现 `**一句话**`）。
+  - **构建产物会藏脏数据（2026-09-20 踩到）**：往 `composeResources/files/` 里放过临时文件（如 `*.json.bak`）或改过 `packageOfResClass` 的包名，旧副本会留在 `*/build/generated/assets/`、`*/build/intermediates/assets/` 里，被 `mergeDebugAssets` → `compressDebugAssets` 一路打进 APK。**判定构建是否真的更新了种子：解包 APK 看 `assets/composeResources/<resPkg>/files/` 下 `seed_*.json` 字节数与源文件相等**（只看文件存在不算，Gradle 会 UP-TO-DATE 跳过打包）；同时确认该目录下只有**一个** res 包且无 `.bak`。清理办法：删掉 `*/build/**/composeResources/` 下的陈旧包目录与 `.bak`，再重新 `assembleDebug`。
 - DI **Koin 4.1.1**（只用 koinInject，不引 koin-compose-viewmodel；VM 由 UI 创建）。
 - i18n `AppStrings` 类型安全双语文案 + CompositionLocal；题库双语靠行级 `lang` + `pairKey`。
 
