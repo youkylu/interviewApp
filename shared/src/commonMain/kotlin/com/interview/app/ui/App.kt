@@ -22,6 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -47,6 +51,7 @@ import com.interview.app.ui.navigation.questionGraph
 import com.interview.app.ui.theme.InterviewTheme
 import org.koin.compose.koinInject
 import org.koin.core.qualifier.named
+import kotlin.reflect.KClass
 
 /**
  * 应用壳：只做三件事——装配 DI、摆好底部 Tab、把各 feature 的导航图拼进 NavHost。
@@ -66,8 +71,17 @@ fun App() {
 
             // 对话页 / 设置页共享同一个 ChatViewModel（端侧模型加载状态跨页一致）。
             // 依赖全部以接口形式从 Koin 解析（引擎用 named 限定远程/端侧）；
-            // koinInject 是 @Composable 函数，必须先在组合作用域解析，再进 remember 缓存 VM。
-            // VM 本身仍用根部 remember——跨 Tab 共享语义由它保证
+            // koinInject 是 @Composable 函数，必须先在组合作用域解析，再进 factory 缓存 VM。
+            //
+            // **VM 必须经 viewModel(factory) 挂在根 ViewModelStoreOwner 上，不能用 remember。**
+            // remember 造出来的 VM 不经过 ViewModelStore，项目里没有任何路径会调 clear()，
+            // 于是 onCleared() 永不执行：CollectRoom 的观察协程、端侧模型、生成任务全都泄漏。
+            // 而 MainActivity 未声明 configChanges，旋转屏幕 / 切深色模式都会重建 Activity，
+            // 每重建一次就留下一个「GC 不到、且每次写库还会重查全表」的旧 VM。
+            // 根部 owner 三端都现成：Android 来自 ComponentActivity（配置变更时保留、finish 时
+            // clear），桌面 / iOS 由 CMP 的 ComposeContainer 提供 DefaultArchitectureComponentsOwner
+            // （窗口销毁时 setLifecycleState(DESTROYED) → viewModelStore.clear()）。
+            // 作用域是 Activity / 窗口级——跨 Tab 共享语义不变，但能跨配置变更存活。
             val chatRepo = koinInject<ChatRepository>()
             val settingsStore = koinInject<ChatSettingsStore>()
             val saveToBankUseCase = koinInject<SaveChatToBankUseCase>()
@@ -75,17 +89,24 @@ fun App() {
             val onDeviceEngine = koinInject<ChatEngine>(named("on_device"))
             val onDeviceController = koinInject<OnDeviceModelController>()
             val downloader = koinInject<ModelDownloader>()
-            val chatVm = remember(chatRepo, settingsStore, saveToBankUseCase, remoteEngine, onDeviceEngine, onDeviceController, downloader) {
-                ChatViewModel(
-                    chatRepo = chatRepo,
-                    settingsStore = settingsStore,
-                    saveToBankUseCase = saveToBankUseCase,
-                    remoteEngine = remoteEngine,
-                    onDeviceEngine = onDeviceEngine,
-                    onDeviceController = onDeviceController,
-                    downloader = downloader,
-                )
+            // factory 的 remember key 必须覆盖它捕获的全部入参，否则依赖换了 VM 还拿着旧的
+            val chatVmFactory = remember(chatRepo, settingsStore, saveToBankUseCase, remoteEngine, onDeviceEngine, onDeviceController, downloader) {
+                object : ViewModelProvider.Factory {
+                    override fun <T : ViewModel> create(modelClass: KClass<T>, extras: CreationExtras): T {
+                        @Suppress("UNCHECKED_CAST")
+                        return ChatViewModel(
+                            chatRepo = chatRepo,
+                            settingsStore = settingsStore,
+                            saveToBankUseCase = saveToBankUseCase,
+                            remoteEngine = remoteEngine,
+                            onDeviceEngine = onDeviceEngine,
+                            onDeviceController = onDeviceController,
+                            downloader = downloader,
+                        ) as T
+                    }
+                }
             }
+            val chatVm: ChatViewModel = viewModel(factory = chatVmFactory)
 
             // 启动时导入内置题库（中英文都会导入；已有数据则增量补录新题）
             LaunchedEffect(Unit) {

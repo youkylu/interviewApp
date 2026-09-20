@@ -6,8 +6,6 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import com.interview.app.core.platform.AppContextHolder
 import com.interview.app.data.chat.HttpModelDownloader
 import com.interview.app.domain.repository.TtsState
@@ -49,12 +47,16 @@ actual val isTtsSupported: Boolean get() = ttsAbiSupported
 
 actual class TtsPlayer actual constructor() {
 
-    private val mainHandler = Handler(Looper.getMainLooper())
-
     private val active = AtomicBoolean(false)
+
+    /**
+     * 当前一轮播放的工作线程 —— 也是本类**唯一**的跨轮可变状态。
+     *
+     * 引擎（OfflineTts）与 AudioTrack 都刻意**不做实例字段**：它们是「一轮播放」的私有资源，
+     * 由该轮线程自己在 finally 里释放（见 [speak] 的注释）。存成字段的旧写法会让
+     * 「播完再播一次」直接覆盖引擎引用，上一个引擎就没人 free 了。
+     */
     private var worker: Thread? = null
-    private var tts: OfflineTts? = null
-    private var audioTrack: AudioTrack? = null
 
     actual val isSupported: Boolean get() = ttsAbiSupported
 
@@ -64,6 +66,12 @@ actual class TtsPlayer actual constructor() {
         onState: (TtsState) -> Unit,
     ) {
         stop()
+        // 等上一轮工作线程真正退出再起新一轮。两个理由：
+        // 1) 它自己负责释放本轮的引擎与 AudioTrack，不等就可能两轮并发生命周期交叉；
+        // 2) 两轮同时写 totalFramesWritten 这类实例字段会互相清掉对方的计数。
+        // stop() 置位后合成回调会尽快返回 0，实际等待通常只有几十毫秒（线程已结束则立即返回）。
+        runCatching { worker?.join(WORKER_JOIN_TIMEOUT_MS) }
+        worker = null
         if (segments.isEmpty()) return
         active.set(true)
         worker = Thread {
@@ -72,6 +80,12 @@ actual class TtsPlayer actual constructor() {
                 val modelDir = ensureModelFiles(onState) ?: return@Thread // 失败已在内部上报
 
                 onState(TtsState.Preparing)
+                // 引擎是**本轮私有**的局部变量，用完即放（见下面的 finally）。
+                // 旧写法把它存进实例字段、只由 shutdown() 释放：于是最普通的
+                // 「播完 → 再播一次」会直接覆盖字段引用，上一个 kokoro 引擎（权重数百 MB
+                // 的 native 内存）再也没人 free —— sherpa 的 jar 里只有 protected finalize()、
+                // 没有 Cleaner，只能等 GC 触发 finalizer，时机不可控，而它本身就是内存压力源。
+                // 改成一轮引擎只归一轮播放所有之后，这条泄漏路径从结构上消失。
                 val engine = OfflineTts(
                     // 从文件系统加载，不用 assets（第一参数 AssetManager? 传 null）
                     null,
@@ -95,41 +109,45 @@ actual class TtsPlayer actual constructor() {
                         // 数字/日期归一化规则（"2015年4月" 这类整体转换，不逐字念）
                         ruleFsts = RULE_FSTS.joinToString(",") { File(modelDir, it).absolutePath },
                     ),
-                ).also { tts = it }
+                )
 
-                val sampleRate = engine.sampleRate()
-                // 整轮共用一个 AudioTrack：不在段与段之间重建，避免每段开头丢一截缓冲
-                val out = createTrack(sampleRate).also { audioTrack = it }
                 try {
-                    segments.forEachIndexed { index, text ->
-                        if (!active.get()) return@Thread
-                        onState(TtsState.Speaking(index))
+                    val sampleRate = engine.sampleRate()
+                    // 整轮共用一个 AudioTrack：不在段与段之间重建，避免每段开头丢一截缓冲
+                    val out = createTrack(sampleRate)
+                    try {
+                        segments.forEachIndexed { index, text ->
+                            if (!active.get()) return@Thread
+                            onState(TtsState.Speaking(index))
 
-                        // 回调必须走 PcmChunkSink 具名类，不能直接写 lambda：
-                        // native 用 JNI GetMethodID 按 "invoke([F)Ljava/lang/Integer;" 查找，
-                        // Kotlin lambda 只有 int invoke(float[]) + Object invoke(Object)，
-                        // 对不上会抛 NoSuchMethodError 且不清除异常 → 进程直接 abort
-                        @Suppress("UNCHECKED_CAST")
-                        val sink = PcmChunkSink(
-                            isActive = { active.get() },
-                            onChunk = { chunk -> out.writePcm(chunk) },
-                        ) as Function1<FloatArray, Int>
-                        engine.generateWithCallback(text, 0, speed, sink)
+                            // 回调必须走 PcmChunkSink 具名类，不能直接写 lambda：
+                            // native 用 JNI GetMethodID 按 "invoke([F)Ljava/lang/Integer;" 查找，
+                            // Kotlin lambda 只有 int invoke(float[]) + Object invoke(Object)，
+                            // 对不上会抛 NoSuchMethodError 且不清除异常 → 进程直接 abort
+                            @Suppress("UNCHECKED_CAST")
+                            val sink = PcmChunkSink(
+                                isActive = { active.get() },
+                                onChunk = { chunk -> out.writePcm(chunk) },
+                            ) as Function1<FloatArray, Int>
+                            engine.generateWithCallback(text, 0, speed, sink)
 
-                        // 段间留白：题目与答案之间插一段静音，否则连读会糊成一片
-                        if (index < segments.lastIndex && active.get()) {
-                            writeSilence(out, sampleRate, SEGMENT_GAP_MS)
+                            // 段间留白：题目与答案之间插一段静音，否则连读会糊成一片
+                            if (index < segments.lastIndex && active.get()) {
+                                writeSilence(out, sampleRate, SEGMENT_GAP_MS)
+                            }
                         }
+                        // 收尾顺序很关键：先把缓冲播完，再 stop/release。
+                        // 反过来看似只差一行，实际是死循环——stop() 会冻结 playbackHeadPosition，
+                        // 而它本来就落后于已写入帧数，「等播完」的条件就永远不成立：
+                        // 表现为只念第一段、状态停在 Speaking(0)、按钮卡在停止态不复位。
+                        drainTrack(out, sampleRate)
+                        onState(TtsState.Idle) // 播完自动复位，按钮回到播放态
+                    } finally {
+                        releaseTrack(out)
                     }
-                    // 收尾顺序很关键：先把缓冲播完，再 stop/release。
-                    // 反过来看似只差一行，实际是死循环——stop() 会冻结 playbackHeadPosition，
-                    // 而它本来就落后于已写入帧数，「等播完」的条件就永远不成立：
-                    // 表现为只念第一段、状态停在 Speaking(0)、按钮卡在停止态不复位。
-                    drainTrack(out, sampleRate)
-                    onState(TtsState.Idle) // 播完自动复位，按钮回到播放态
                 } finally {
-                    releaseTrack(out)
-                    audioTrack = null
+                    // 播完 / 被打断 / 抛异常，三条路径都无条件还回 native 内存
+                    runCatching { engine.free() }
                 }
             } catch (e: CancellationException) {
                 onState(TtsState.Idle) // 手动取消（stop 置位），不算错误
@@ -140,20 +158,19 @@ actual class TtsPlayer actual constructor() {
     }
 
     actual fun stop() {
+        // 只置位，不在这里动引擎/音频轨：工作线程会在下一个合成回调、写音频或排空的
+        // 循环条件处看到它并收尾，由它自己 releaseTrack + free 本轮引擎。
+        // 这样「谁创建谁释放」始终在同一条线程上，没有跨线程释放 native 资源的风险。
         active.set(false)
-        mainHandler.post { /* 预留：如需在主线程操作引擎再挂这里 */ }
     }
 
     actual fun shutdown() {
         stop()
-        // 等工作线程退出（stop 置位后合成回调会尽快返回 0，通常毫秒级），
-        // 避免 native free() 与进行中的合成竞争
-        worker?.join(1000)
+        // 等工作线程退出——它是本轮引擎与 AudioTrack 的唯一所有者。
+        // 超时也不主动 free()：宁可晚几十毫秒归还 native 内存，也不和仍在跑的
+        // 合成抢同一个 engine（native abort 级别的风险，收益完全不匹配）。
+        runCatching { worker?.join(WORKER_JOIN_TIMEOUT_MS) }
         worker = null
-        runCatching { audioTrack?.release() }
-        audioTrack = null
-        runCatching { tts?.free() }
-        tts = null
     }
 
     // ================= 音频输出 =================
@@ -251,6 +268,9 @@ actual class TtsPlayer actual constructor() {
 
         val tar = File(ctx.filesDir, "tts_model.tar.bz2")
         try {
+            // 这里临时 new 一个下载器是安全的：HttpModelDownloader 的 HttpClient 已经
+            // 收到伴生对象里全进程共享（见其 sharedClient 注释），new 多少都不会多出
+            // 连接池与调度线程，也就不存在「临时实例没人 close」的问题。
             runBlocking {
                 HttpModelDownloader().download(MODEL_TAR_URL, tar.absolutePath).collect { p ->
                     if (!active.get()) throw CancellationException("tts model download cancelled")
@@ -316,6 +336,14 @@ actual class TtsPlayer actual constructor() {
         private const val TOKENS_FILE = "tokens.txt"
         private const val DICT_DIR = "dict"
         private const val ESPEAK_DATA_DIR = "espeak-ng-data"
+
+        /**
+         * 等上一轮工作线程退出的上限（毫秒）。stop() 置位后合成回调会尽快返回 0，
+         * 正常只需几十毫秒；线程已结束的话 join 立即返回。
+         * 给到 1.5 秒是为「AudioTrack 阻塞写正好占满一整个缓冲」这种最坏情况留余量——
+         * 超时也只是放弃等待，不会去 free 仍在用的引擎。
+         */
+        private const val WORKER_JOIN_TIMEOUT_MS = 1500L
 
         /** 段与段之间的静音留白（毫秒） */
         private const val SEGMENT_GAP_MS = 260

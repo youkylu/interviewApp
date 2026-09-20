@@ -322,7 +322,15 @@ class ChatViewModel(
     override fun onCleared() {
         generateJob?.cancel()
         downloadJob?.cancel()
-        remoteEngine.close()
+        // 注意：**不要**在这里 remoteEngine.close()。
+        // 远程引擎是 Koin 注册的进程级 single，而本 VM 是 Activity / 窗口级——
+        // 拿页面级生命周期去 close 进程级单例本身就是错配：RemoteChatEngine 的
+        // HttpClient 是 `by lazy`，close() 之后不会重建，Activity 结束再开一次，
+        // 本进程内的远程对话就会一直失败。单例随进程存活，不需要（也不该）由页面来关。
+        //
+        // onDeviceController 不同：它就是「加载了要还回去」的模型句柄，unload() 幂等且可逆，
+        // 页面结束把几百 MB 的模型还掉是正确的。注意 VM 现在挂在 Activity 上，
+        // 旋转屏幕不会走到这里（配置变更时 VMStore 保留），只有真正离开才 unload。
         onDeviceController.unload()
         super.onCleared()
     }

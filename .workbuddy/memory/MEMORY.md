@@ -9,7 +9,7 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - **铁律**：feature 只准依赖 core:common/model/domain/ui，**禁依赖 core:data**；换框架只动 data impl + DataModule。
 - build-logic 三个约定插件（Precompiled Script 用 `VersionCatalogsExtension`）。
 - **导航下沉（2026-09-10）**：`@Serializable` 路由 + `NavGraphBuilder.xxxGraph()` 都在各 feature 的 `ui/navigation/`；壳只调 `questionGraph(nav, onChangeLanguage)` / `chatGraph(chatVm)`，只认三个 Tab 根路由名做选中态。navigation-compose 与 serialization 插件由 feature 约定插件注入（core:model 的序列化是 implementation，不传递）。新建与查看拆成 `QuestionCreateRoute`/`QuestionDetailRoute`，负 id 哨兵收进 feature。**绑定机制**：`composable<T>` reified 拿 `T::class` → `serializer().generateHashCode()`（= serialName 与各属性名的 hash）作 destination id，注册与 `navigate` 两端独立算出同一值；route 字符串 = serialName（无默认值的参数拼 `/{name}`，有默认值/集合走 `?name={name}`）。改类名/属性名 ⇒ id 变 ⇒ 已保存的导航状态失效。
-- **MVI** `MviViewModel<S,I,E>`；`setState` 用**隐式 this 的 `copy(...)`**，不要 `setState { s -> ... }`（接收者 S.() -> S）。`onCleared` 要 `intents.close()` **再** `intentLoop.cancel()`（2026-09-12）：只 cancel 不 close ⇒ 销毁后 dispatch 仍静默入队且 `intentFlow` 永不 complete；只 close 不 cancel ⇒ 积压意图会在 VM 销毁后继续执行。Channel 是纯内存对象，不 close 不泄漏系统资源，但语义不完整。
+- **MVI** `MviViewModel<S,I,E>`；`setState` 用**隐式 this 的 `copy(...)`**，不要 `setState { s -> ... }`（接收者 S.() -> S）。`onCleared` 要 `intents.close()` **再** `intentLoop.cancel()`（2026-09-12）：只 cancel 不 close ⇒ 销毁后 dispatch 仍静默入队、Channel 缓冲把意图和协程 continuation 一起兜着；只 close 不 cancel ⇒ 积压意图会在 VM 销毁后继续执行。Channel 是纯内存对象，不 close 不泄漏系统资源，但语义不完整。**`intentFlow`（`intents.receiveAsFlow()`）已于 2026-09-20 删除**：全仓库零调用点，而对外暴露一个不绑 VM 作用域的 Flow 等于留了个「谁都能在任意生命周期收集」的误用入口。
 - **工厂 vs 产品**：`single<TtsEngineFactory>` 单例的是工厂，产品每次 `create()` 新建、由调用方（VM `onCleared`）shutdown。工厂自带 `isSupported` 纯查询，UI 不要 `create()` 探测。
 
 ## TTS 关键坑
@@ -19,6 +19,12 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - **Android 模型 = kokoro-multi-lang-v1_0（tar ~334MB，2026-09-08 从 vits-melo 换来）**：melo 英文靠 lexicon.txt 整词查词典（19.5万条），题库 2625 个词 OOV → 引擎回退逐字母拼读；kokoro 走 espeak-ng-data 音素引擎，任意英文可读。配置：`OfflineTtsKokoroModelConfig(model, voices.bin, tokens, dataDir=espeak-ng-data, dictDir=dict, lexicon=三个分语言词典逗号拼接)` + `OfflineTtsConfig(ruleFsts=date/number/phone-zh.fst)`；换模型先 `deleteRecursively` 旧目录再解包。sherpa `com.k2fsa:sherpa-onnx-android:1.13.5`（仓库内 libs-repo）。ABI 约束 arm64-v8a/x86_64。
 - **SpeechText 拆驼峰**：`splitIdentifiers` 把 "onCreate"→"on create"、"Android12"→"android 12"，全大写缩写（API/KMP）不动。
 - 桌面：macOS `say -r` / Windows PowerShell System.Speech（读 UTF-8 临时文件）。**PowerShell 的 `$` 在 Kotlin 字符串要写 `${'$'}`**。
+- **✅ Android TTS 的「每轮一个引擎」结构（2026-09-20 重构，替代原字段缓存写法）**：`TtsPlayer.android` 里 **`OfflineTts` 引擎与 `AudioTrack` 都刻意不做实例字段**，而是 `speak()` 里工作线程的**局部变量**，在各自的 `finally` 里 `releaseTrack(out)` / `runCatching { engine.free() }`；`speak()` 起新线程前先 `stop()` + `worker?.join(WORKER_JOIN_TIMEOUT_MS=1500)`，`shutdown()` 只 `stop()+join`、**不再 free**。
+  - 为什么：旧写法把新引擎赋给字段 `tts`、唯一 `free()` 在 `shutdown()`，于是「播完 → 再播一次」直接覆盖字段引用，上一个 kokoro 引擎（数百 MB native 内存）没人 free；`javap` 证实 jar 里 **只有 `protected finalize()`、没有 Cleaner** ⇒ 只能等 GC+finalizer，时机不可控。改成「一轮引擎只归一轮播放所有」后这条泄漏从结构上消失。
+  - 顺带好处：`shutdown()` 不再跨线程 `free()`，与进行中的 native 合成的竞争窗口（原 `join(1000)` 超时后仍 free）也一起没了——**「谁创建谁释放」始终在同一条线程上**。
+  - `totalFramesWritten` 仍是实例字段（`createTrack` 里 reset），靠 `speak()` 的 join 保证同一时刻只有一个 worker 在写它。
+  - 性能未变（引擎本来就每轮加载）；若要变快可叠「按模型目录缓存引擎」，但那会把 `free()` 从线程私有变成跨线程资源，必须另外加锁。
+- **`HttpModelDownloader` 的 `HttpClient` 是伴生对象里的 `by lazy` 共享实例（2026-09-20）**：过去是实例字段，于是 Android TTS / STT 兜底路径里 `runBlocking { HttpModelDownloader().download(...) }` 这种「临时 new 一个下载器」就会多出一整套连接池 + 调度线程，且没人负责 close。收到伴生对象后无论 new 多少下载器都复用同一套连接池，生命周期与进程一致，**不存在「谁来 close」这个问题**（也就没去改 `TtsPlayer`/`VoiceInput` 的 expect/actual 构造函数——那要动 6~9 个文件，风险不匹配）。
 
 ## 页面级 VM 生命周期
 - **必须用 `viewModel(key=...)` 挂在 NavBackStackEntry 上**，不能用 `remember`：
@@ -26,6 +32,10 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
   - 详情用 remember → `ViewModel.onCleared` 永不触发，TTS 引擎泄漏、离开页面后继续念。
 - factory 的 `remember` key 必须覆盖它捕获的全部入参。
 - VM 保活后要补「原地刷新」意图，否则详情页改动不反映。
+- **✅ 根部 VM 也已改 `viewModel(factory=...)`（2026-09-20）**：`ChatViewModel` 是全项目唯一曾用 `remember` 创建 VM 的地方，那等于不进 ViewModelStore、`clear()` 永不调用——MainActivity 没声明 `configChanges`，每次旋转/深色切换/分屏就重建 Activity 并泄漏一个 VM（旧 VM 被 `AppDatabase → InvalidationTracker → Observer → Channel → 挂起 continuation` 强引用，GC 不掉且每次写库自己重查全表；连带模型 unload 与 generateJob 取消都不执行）。现在挂在**根 ViewModelStoreOwner** 上：作用域 = Activity / 窗口级，跨 Tab 共享语义不变，但能跨配置变更存活、并在真正结束时触发 `onCleared`。
+- **根部 owner 三端都现成（查构件确认过，别再怀疑）**：`lifecycle-viewmodel-compose` 2.11.0 的 `LocalViewModelStoreOwner = compositionLocalWithHostDefaultOf(ViewModelStoreOwnerHostDefaultKey)`；CMP 1.12.0 的 `HostDefaultProviderImpl` 把该 key 映射到 `platformContext.architectureComponentsOwner.viewModelStoreOwner`，由 `ProvidePlatformCompositionLocals`（**skikoMain，桌面+iOS 共用**）provide `LocalHostDefaultProvider`；owner 实例来自 `ComposeContainer`（桌面 `ComposeContainer.desktop.kt:138` / iOS `ComposeContainer.ios.kt`，挂 `lifecycleDelegate.onLifecycleStateUpdated = ::setLifecycleState`），`setLifecycleState(DESTROYED)` 里 `viewModelStore.clear()` —— 这就是「窗口关闭 → onCleared」的闭环；连兜底的 `EmptyArchitectureComponentsOwner` 也是真实 `ViewModelStore` 持有者。**壳模块 `shared` 必须显式加 `implementation(libs.lifecycle.viewmodel.compose)`**（feature 是 implementation 引的，不传递）。
+- **页面级生命周期不许 close 进程级单例**：`ChatEngine` 注册在 Koin 里是 `single`，其 `HttpClient` 是 `by lazy`、close 后不重建。所以 `ChatViewModel.onCleared` 里**只保留 `onDeviceController.unload()`**（可逆 + 幂等），**已删掉 `remoteEngine.close()`**（单向，且会导致「Activity 结束再重开 → 远程对话永久失败」）。只有「工厂单例 / 产品 per-page」的语音那套才该由调用方释放（见 DataModule 注释）。
+- **`VoiceInput.android` 的会话有效性看 `sessionActive`（2026-09-20 新增）**：`running` 只表示「sherpa 录音循环在跑」，走系统识别路径 A 时恒为 false，判断不了「用户是不是已经关掉这次会话」。`sessionActive` 在 `start()` 置位，在 `stop()` / `destroy()` / `finishWith()`（经 `stopInternal()`）清除，并在 `onError` 降级条件与 `startSherpa()` 开头**双重校验**——挡住「用户短按两下只想要一次识别 → 系统服务随后才回调 onError → 降级逻辑把刚关掉的麦克风重新打开并持续录音」这条竞态。
 
 ## 本机构建约定
 - **必须用项目根 `gw` 脚本**（置空四个 `-Dhttp(s).proxyHost=Port` 属性，覆盖 `~/.gradle/gradle.properties` 失效代理端口 12334；用户不想改这个全局文件）。

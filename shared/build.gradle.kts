@@ -59,6 +59,9 @@ kotlin {
             implementation(libs.navigation.compose)
             implementation(libs.koin.core)
             implementation(libs.koin.compose)
+            // 根部共享的 ChatViewModel 要挂在「根 ViewModelStoreOwner」上（不能用 remember），
+            // 所以壳层需要 viewModel()。feature 模块是 implementation 引它，不传递。
+            implementation(libs.lifecycle.viewmodel.compose)
 
             implementation(libs.kotlinx.coroutines.core)
         }

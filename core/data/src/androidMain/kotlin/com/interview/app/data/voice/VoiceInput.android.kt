@@ -74,6 +74,17 @@ actual class VoiceInput actual constructor() {
     private var sherpaRecognizer: OnlineRecognizer? = null
     private var sherpaStream: OnlineStream? = null
 
+    /**
+     * 本次会话是否仍然有效（用户没点停止、页面没销毁、也还没收尾）。
+     *
+     * 与 [running] 的区别很关键：`running` 只表示「sherpa 的录音循环在跑」，走系统识别
+     * 路径 A 时它一直是 false，因此判断不了「用户是不是已经把这次会话关掉了」。
+     * 本标志在 [start] 置位，在 [stop] / [destroy] / [finishWith]（经 [stopInternal]）清除，
+     * 专门挡住这条竞态：用户短按两下只想要一次识别 → 系统服务随后才回调 onError →
+     * 降级逻辑又无条件把麦克风重新打开并持续录音（既占资源也是隐私问题）。
+     */
+    private val sessionActive = AtomicBoolean(false)
+
     private fun systemAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(AppContextHolder.require())
 
     // 路径 B 的 native 库只编了 arm64-v8a / x86_64，其他 ABI 上不能加载
@@ -108,6 +119,8 @@ actual class VoiceInput actual constructor() {
         this.onStatus = onStatus
         this.onPartial = onPartial
         onFinalCb = onFinal
+        // 标记会话开始：之后任何异步回调（尤其系统服务的 onError）都以它判断「这次还算不算数」
+        sessionActive.set(true)
 
         when {
             systemAvailable() -> startSystem()
@@ -117,6 +130,9 @@ actual class VoiceInput actual constructor() {
     }
 
     actual fun stop() {
+        // 会话就此作废：先清除有效标志，再打断两条路径各自的进行中流程。
+        // 顺序不能反——后到的异步回调（onError）必须看到 false 才不会再开麦克风
+        sessionActive.set(false)
         // 路径 A：让系统服务收尾，结果照常回调
         mainHandler.post { systemRecognizer?.stopListening() }
         // 路径 B：置位停止，录音线程收尾并回调最终结果
@@ -165,8 +181,12 @@ actual class VoiceInput actual constructor() {
         override fun onError(error: Int) {
             // 系统服务报错：小米等 ROM 会「报可用但一用就报错」（NO_MATCH / SPEECH_TIMEOUT
             // 之外的错误码尤其如此）。只要本次没收到过任何部分结果且还没降级过，
-            // 就自动切换到 sherpa 离线识别；收到过部分结果说明服务是好的，按正常结束处理
-            if (!hadPartial && !fellBack && sherpaAbiSupported()) {
+            // 就自动切换到 sherpa 离线识别；收到过部分结果说明服务是好的，按正常结束处理。
+            //
+            // sessionActive 这一项必不可少：用户可能已经点了停止（甚至已离开页面），
+            // 这个 onError 只是迟到而已。此时再降级 = 把刚关掉的麦克风重新打开并一直录音，
+            // 用户看到的是「明明关了还在录」。会话已作废就按正常失败收尾。
+            if (!hadPartial && !fellBack && sherpaAbiSupported() && sessionActive.get()) {
                 fellBack = true
                 destroySystemRecognizer()
                 startSherpa()
@@ -193,6 +213,10 @@ actual class VoiceInput actual constructor() {
     // ================= 路径 B：sherpa-onnx 离线识别 =================
 
     private fun startSherpa() {
+        // 兜底防线：会话已取消（用户点过停止 / 页面已销毁 / 已收尾）就绝不重开麦克风。
+        // startSherpa 有两个入口（start 直接走、onError 降级走），后者是异步回调，
+        // 从「判断要不要降级」到「真的开始录音」之间存在窗口，所以这里必须再确认一次。
+        if (!sessionActive.get()) return
         running.set(true)
         recThread = thread(name = "sherpa-voice") {
             try {
@@ -295,7 +319,9 @@ actual class VoiceInput actual constructor() {
         onStatus?.invoke(VoiceStatus.Preparing)
         val tar = File(AppContextHolder.require().filesDir, "voice_model.tar.bz2")
         try {
-            // 下载（ModelScope 国内直连，实测 10MB/s+）；取消时抛 CancellationException
+            // 下载（ModelScope 国内直连，实测 10MB/s+）；取消时抛 CancellationException。
+            // 临时 new 一个下载器是安全的：HttpModelDownloader 的 HttpClient 已收到
+            // 伴生对象里全进程共享（见其 sharedClient 注释），不会多出连接池。
             runBlocking {
                 HttpModelDownloader().download(MODEL_TAR_URL, tar.absolutePath).collect { p ->
                     if (!running.get()) throw CancellationException("voice model download cancelled")
@@ -340,6 +366,8 @@ actual class VoiceInput actual constructor() {
     }
 
     private fun stopInternal() {
+        // 作废当前会话：之后到达的异步回调（系统服务 onError / 下载进度）都不该再启动录音
+        sessionActive.set(false)
         mainHandler.post { destroySystemRecognizer() }
         running.set(false)
     }

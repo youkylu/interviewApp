@@ -28,6 +28,12 @@ actual class TtsPlayer actual constructor() {
     private var worker: Thread? = null
     private var process: Process? = null
 
+    /**
+     * 当前这一段的脚本临时文件（say -f / PowerShell 读取）。
+     * 由播放线程在每段播完后删除，[stop] / [shutdown] 也会兜底删一次。
+     */
+    private var scriptFile: File? = null
+
     actual val isSupported: Boolean get() = isTtsSupported
 
     actual fun speak(
@@ -44,8 +50,16 @@ actual class TtsPlayer actual constructor() {
                     if (!active.get()) return@Thread
                     onState(TtsState.Speaking(index))
                     val p = startSpeaking(text, speed).also { process = it }
-                    p.waitFor()
-                    process = null
+                    try {
+                        p.waitFor()
+                    } finally {
+                        // 每段一个临时文件，播完立刻删掉。曾经只挂 deleteOnExit()：
+                        // JDK 的 DeleteOnExitHook 是**只增不减**的静态 LinkedHashSet，
+                        // 每朗读一段就多一条路径，磁盘上的文件也要等 JVM 退出才清 ——
+                        // 桌面端长时间使用会缓慢堆积（路径串 + 文件双重累积）。
+                        process = null
+                        deleteScriptFile()
+                    }
                     if (p.exitValue() != 0 && active.get()) {
                         onState(TtsState.Error("系统 TTS 命令退出码 ${p.exitValue()}"))
                         return@Thread
@@ -66,6 +80,8 @@ actual class TtsPlayer actual constructor() {
         active.set(false)
         runCatching { process?.destroy() } // say/PowerShell 都响应 SIGTERM/kill
         process = null
+        // 进程已经不再读这个脚本了，顺手删掉，不必等 JVM 退出
+        deleteScriptFile()
     }
 
     actual fun shutdown() {
@@ -74,12 +90,24 @@ actual class TtsPlayer actual constructor() {
         worker = null
     }
 
+    /**
+     * 删除当前这段的脚本临时文件。
+     * 播放线程与 [stop] 都可能调到（删除本身幂等），所以这里做 null 保护。
+     */
+    private fun deleteScriptFile() {
+        scriptFile?.delete()
+        scriptFile = null
+    }
+
     /** 启动一段朗读；进程阻塞到本段播完（调用方 waitFor） */
     private fun startSpeaking(text: String, speed: Float): Process {
+        // 文本走临时文件：避开命令行长度限制，也避开非 ASCII 参数编码问题。
+        // **不要** deleteOnExit()——它的登记表只增不减（见 speak 里的说明），
+        // 删除时机改由播放方控制（播完 / stop / shutdown）。
         val tmp = File.createTempFile("interview_tts_", ".txt").apply {
-            deleteOnExit()
             writeText(text, Charsets.UTF_8)
         }
+        scriptFile = tmp
         return if (isMacOs) {
             // say 默认语速约 175 wpm
             val rate = (BASE_RATE_MAC * speed).toInt().coerceIn(80, 400)

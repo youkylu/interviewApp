@@ -30,20 +30,10 @@ class HttpModelDownloader(
 ) : ModelDownloader {
 
     /**
-     * 超时策略：连接 15s、单次读空闲 30s 必须失败可见；
-     * 总时长不限（模型几百 MB，慢网络合法地下载很久）。
-     * 不设超时的话，连不通的地址会让请求无限挂着——UI 上就是「点了没反应」。
+     * 全进程共用同一个 HttpClient（见伴生对象里的 [sharedClient]）。
+     * 写成 get() 而不是字段：下载器实例可以有很多个，网络栈只该有一套。
      */
-    private val client by lazy {
-        HttpClient {
-            expectSuccess = true
-            install(HttpTimeout) {
-                connectTimeoutMillis = 15_000
-                socketTimeoutMillis = 30_000
-                requestTimeoutMillis = null
-            }
-        }
-    }
+    private val client get() = sharedClient
 
     /**
      * 下载 [url] 到 [targetFile]（绝对路径），产出进度流。
@@ -107,5 +97,32 @@ class HttpModelDownloader(
         private const val CHUNK: Long = 256 * 1024
         /** 至少每 1MB 发一次进度 */
         private const val NOTIFY_STEP: Long = 1024 * 1024
+
+        /**
+         * **进程级共享**的 HttpClient（惰性创建，用不到就不建）。
+         *
+         * 原来是实例字段 `by lazy`：于是「临时 new 一个 HttpModelDownloader 去下模型」
+         * 就会多出一整套连接池与调度线程。Android 的 TTS / STT 兜底路径正是这么干的
+         *（见 TtsPlayer.android / VoiceInput.android 的 ensureModelFiles），
+         * 而那些临时实例没有任何人负责 close()，HttpClient 内部的 scope 就一直悬着，
+         * 只能等空闲回收；下载失败重试还会不断叠加新的实例。
+         *
+         * 收到伴生对象后，无论谁 new 多少个下载器都复用同一套连接池——生命周期与进程
+         * 一致，这正是网络栈该有的粒度，也就不存在「谁来 close」这个问题了。
+         *
+         * 超时策略：连接 15s、单次读空闲 30s 必须失败可见；总时长不限（模型几百 MB，
+         * 慢网络合法地下载很久）。不设超时的话，连不通的地址会让请求无限挂着——
+         * UI 上就是「点了没反应」。
+         */
+        private val sharedClient by lazy {
+            HttpClient {
+                expectSuccess = true
+                install(HttpTimeout) {
+                    connectTimeoutMillis = 15_000
+                    socketTimeoutMillis = 30_000
+                    requestTimeoutMillis = null
+                }
+            }
+        }
     }
 }
