@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -202,30 +203,62 @@ fun QuestionListScreen(
             } else if (questions.isEmpty()) {
                 EmptyState(text = s.emptyResult)
             } else {
-                LazyColumn(
+                QuestionListBody(
+                    questions = questions,
+                    isLoading = isLoading,
+                    endReached = endReached,
+                    listState = listState,
+                    onQuestionClick = onQuestionClick,
                     modifier = Modifier.fillMaxSize(),
-                    state = listState,
-                    contentPadding = PaddingValues(
-                        start = AppSpacing.lg,
-                        end = AppSpacing.lg,
-                        top = AppSpacing.xs,
-                        bottom = AppSpacing.xxl,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
-                ) {
-                    items(questions, key = { it.id }) { question ->
-                        QuestionCard(question = question, onClick = { onQuestionClick(question.id) })
-                    }
-                    // 列表尾部：加载中指示器 / 到底提示
-                    item {
-                        ListFooter(
-                            isLoading = isLoading,
-                            endReached = endReached,
-                            allLoadedText = s.allLoaded(questions.size),
-                        )
-                    }
-                }
+                )
             }
+        }
+    }
+}
+
+/**
+ * 题目列表本体。**单独成组件是为了把「搜索框输入」引起的重组挡在列表之外。**
+ *
+ * 搜索的流程是「每次按键发一个意图 → VM 改 `state.keywordInput` → 防抖到期后才真正查库」，
+ * 也就是敲字的过程中**列表数据根本没变**。但 `QuestionListScreen` 读的是整个 state，
+ * 每次按键都会重组；LazyColumn 若直接写在那里，列表内容 lambda 会跟着重跑、
+ * item provider 被换成新的 —— 当前可见的每一张卡片都要重组一遍，**每敲一个字一次**。
+ *
+ * 拆出来之后，这里的入参（questions / isLoading / endReached / listState）在敲字期间
+ * 全都不变 → 整个列表直接跳过，只有那个输入框自己重组。
+ * 与聊天页的 `ChatMessageList` 是同一个手法。
+ */
+@Composable
+private fun QuestionListBody(
+    questions: List<Question>,
+    isLoading: Boolean,
+    endReached: Boolean,
+    listState: LazyListState,
+    onQuestionClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalStrings.current
+    LazyColumn(
+        modifier = modifier,
+        state = listState,
+        contentPadding = PaddingValues(
+            start = AppSpacing.lg,
+            end = AppSpacing.lg,
+            top = AppSpacing.xs,
+            bottom = AppSpacing.xxl,
+        ),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+    ) {
+        items(questions, key = { it.id }) { question ->
+            QuestionCard(question = question, onClick = { onQuestionClick(question.id) })
+        }
+        // 列表尾部：加载中指示器 / 到底提示
+        item {
+            ListFooter(
+                isLoading = isLoading,
+                endReached = endReached,
+                allLoadedText = s.allLoaded(questions.size),
+            )
         }
     }
 }

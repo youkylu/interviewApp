@@ -75,6 +75,15 @@ fun SettingsScreen(vm: ChatViewModel) {
     // 端侧模型平台元信息（默认下载地址 / 后缀 / 存放目录），由数据层提供
     val modelInfo = koinInject<OnDeviceModelInfo>()
 
+    // ⚠️ 必须 remember：`options` 的类型是 `List<Pair<…>>`，`List` 不是稳定类型，
+    // 强跳过模式下这类参数按**引用**比较。写成内联的 `listOf(...)` 每次重组都是新实例，
+    // 于是 SegmentedControl 永远判不出「入参没变」，每次父级重组都整个重跑
+    // （含两个 animateColorAsState）。设置页在下载模型时每几百毫秒就要重组一次，
+    // 这里等于白跑。key 只取文案：图标是常量，语言变了才需要重建。
+    val sourceOptions = remember(s.segRemote, s.segOnDevice) {
+        listOf(AppIcons.Cloud to s.segRemote, AppIcons.Chip to s.segOnDevice)
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -142,10 +151,7 @@ fun SettingsScreen(vm: ChatViewModel) {
                 GroupCard {
                     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
                         SegmentedControl(
-                            options = listOf(
-                                AppIcons.Cloud to s.segRemote,
-                                AppIcons.Chip to s.segOnDevice,
-                            ),
+                            options = sourceOptions,
                             selectedIndex = if (state.settings.source == ChatSource.REMOTE) 0 else 1,
                             onSelect = { i ->
                                 vm.dispatch(

@@ -267,42 +267,66 @@ private fun LanguageTabs(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
     ) {
-        listOf("zh" to s.langZh, "en" to s.langEn).forEach { (code, label) ->
-            val isSelected = code == selected
-            val shape = RoundedCornerShape(AppRadius.pill)
-            val interaction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(AppSizes.minTouchTarget)
-                    .pressScale(interaction)
-                    .clip(shape)
-                    .background(
-                        if (isSelected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceContainer,
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant,
-                        shape = shape,
-                    )
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = LocalIndication.current,
-                        onClick = { onSelect(code) },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    textAlign = TextAlign.Center,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        // 两个 Tab 直接展开，不用 listOf(...).forEach：
+        // 后者每次重组都要分配一个 List、两个 Pair、一个迭代器和一个 lambda，
+        // 而这段在切换语言、进出编辑态时都会重跑 —— 两个固定项不值得这些分配
+        LanguageTab(
+            code = "zh",
+            label = s.langZh,
+            isSelected = selected == "zh",
+            onSelect = onSelect,
+            modifier = Modifier.weight(1f),
+        )
+        LanguageTab(
+            code = "en",
+            label = s.langEn,
+            isSelected = selected == "en",
+            onSelect = onSelect,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** 单个语言 Tab。抽出来是为了让选中态变化只重组自己那一个（而不是整排） */
+@Composable
+private fun LanguageTab(
+    code: String,
+    label: String,
+    isSelected: Boolean,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(AppRadius.pill)
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .height(AppSizes.minTouchTarget)
+            .pressScale(interaction)
+            .clip(shape)
+            .background(
+                if (isSelected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceContainer,
+            )
+            .border(
+                width = 1.dp,
+                color = if (isSelected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outlineVariant,
+                shape = shape,
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = { onSelect(code) },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center,
+            color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

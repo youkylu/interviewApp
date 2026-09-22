@@ -9,6 +9,7 @@ import com.interview.app.domain.model.ChatMessage
 import com.interview.app.domain.model.ChatRole
 import com.interview.app.domain.model.ChatSettings
 import com.interview.app.domain.model.ChatSource
+import com.interview.app.domain.model.DownloadProgress
 import com.interview.app.domain.repository.ChatEngine
 import com.interview.app.domain.repository.ChatRepository
 import com.interview.app.domain.repository.ChatSettingsStore
@@ -81,6 +82,19 @@ sealed interface ChatIntent : UiIntent {
 private const val DRAFT_FLUSH_INTERVAL_MS = 60L
 
 /**
+ * 模型下载进度的 UI 上报间隔（毫秒）。
+ *
+ * 下载器每积够 1MB 就报一次（见 ModelDownloader.NOTIFY_STEP）—— 一个 500MB 的模型就是
+ * 500 次 `setState`，而每次状态变更都会让整个设置页重组一遍。屏幕上其实看不出差别：
+ * 进度条按像素走，字节数也只显示到 0.1MB。按时间片合并后重组次数降一个数量级，
+ * 尾部那次进度不必补发 —— 结束时状态直接切到「已完成」，进度行整体消失。
+ *
+ * 取 200ms 与详情页 TTS 的 `throttleDownloading(200L)` 保持一致：同一类「下载进度」
+ * 在两处的刷新观感应当相同，两套节流参数没道理各自为政。
+ */
+private const val DOWNLOAD_FLUSH_INTERVAL_MS = 200L
+
+/**
  * AI 对话页的编排层（MVI）：
  * - 远程：把最近历史 + 新问题交给 [ChatEngine]（named("remote")）流式输出，边收边刷新 UI，收完落库
  * - 端侧：交给 [ChatEngine]（named("on_device")）；生命周期控制经 [OnDeviceModelController]
@@ -146,7 +160,12 @@ class ChatViewModel(
         generateJob = viewModelScope.launch {
             // 用户消息先落库（Room 流会把它刷回 state.messages）
             chatRepo.append(ChatRole.USER, content)
-            var draft = ""
+            // 用 StringBuilder 累积，而不是 `draft += delta`。
+            // `+=` 是 String.plus：每个 token 都要把「已累积的全部内容」复制一遍再拼上新片段，
+            // 一条 1500 字的回复按 ~500 个 token 算，光这一项就产生几十万字符的临时垃圾
+            // （O(n²) 的分配量），在 Kotlin/Native 上没有 JIT 更明显。
+            // 改成 append 后每个 token 只拷贝增量本身，只有 flush 时才 toString 出快照。
+            val draft = StringBuilder()
             var usedOnDevice = currentState.settings.source == ChatSource.ON_DEVICE
             setState { copy(draft = "") }
 
@@ -154,9 +173,9 @@ class ChatViewModel(
             // Markdown 重新解析 + 重新排版」每 token 各跑一遍；节流后 UI 侧频率降到
             // ~16 次/秒。结束时由下面的 flushDraft() 补一次，保证尾部内容不丢。
             var lastFlushAt = currentTimeMillis()
-            val flushDraft: () -> Unit = { setState { copy(draft = draft) } }
+            val flushDraft: () -> Unit = { setState { copy(draft = draft.toString()) } }
             val onDelta: (String) -> Unit = { delta ->
-                draft += delta
+                draft.append(delta)
                 val now = currentTimeMillis()
                 if (now - lastFlushAt >= DRAFT_FLUSH_INTERVAL_MS) {
                     lastFlushAt = now
@@ -172,7 +191,7 @@ class ChatViewModel(
                 } catch (primaryError: Throwable) {
                     // 主来源失败：另一路配置过就自动切换重试一次（远程 ⇄ 端侧）
                     val fallback = fallbackSource(usedOnDevice) ?: throw primaryError
-                    if (draft.isNotBlank()) draft += "\n\n"
+                    if (draft.isNotBlank()) draft.append("\n\n")
                     usedOnDevice = fallback == ChatSource.ON_DEVICE
                     setState {
                         copy(
@@ -188,10 +207,10 @@ class ChatViewModel(
                     streamFrom(if (usedOnDevice) onDeviceEngine else remoteEngine, history, onDelta)
                 }
                 flushDraft()
-                finishDraft(draft, fromOnDevice = usedOnDevice)
+                finishDraft(draft.toString(), fromOnDevice = usedOnDevice)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // 用户点了停止：已生成的半截内容照样保留落库
-                finishDraft(draft, fromOnDevice = false)
+                finishDraft(draft.toString(), fromOnDevice = false)
                 throw e
             } catch (e: Throwable) {
                 // 两路都失败：把错误显示成一条 assistant 消息（半截内容也带上）
@@ -271,15 +290,14 @@ class ChatViewModel(
         }
         downloadJob = viewModelScope.launch {
             try {
+                // 进度按时间片合并上报（理由见 DOWNLOAD_FLUSH_INTERVAL_MS）。
+                // lastFlushAt 从 0 起：首次回调一定满足条件，用户立刻能看到进度条出现
+                var lastFlushAt = 0L
                 downloader.download(url, targetPath).collect { p ->
-                    setState {
-                        copy(
-                            downloadProgress = if (p.fraction >= 0f) p.fraction else downloadProgress,
-                            downloadBytes = p.bytesDownloaded,
-                            downloadTotal = p.totalBytes,
-                            downloadDone = p.totalBytes > 0 && p.bytesDownloaded >= p.totalBytes,
-                        )
-                    }
+                    val now = currentTimeMillis()
+                    if (now - lastFlushAt < DOWNLOAD_FLUSH_INTERVAL_MS) return@collect
+                    lastFlushAt = now
+                    publishDownloadProgress(p)
                 }
                 updateSettings { it.copy(onDeviceModelPath = targetPath) }
                 setState { copy(downloadProgress = null, downloadDone = true) }
@@ -287,6 +305,19 @@ class ChatViewModel(
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 setState { copy(downloadProgress = null, error = e.message) }
             }
+        }
+    }
+
+    /** 把一次下载进度写进 UI 状态；字段映射集中一处，节流分支只管频率 */
+    private fun publishDownloadProgress(p: DownloadProgress) {
+        setState {
+            copy(
+                // fraction < 0 表示服务端没给 Content-Length：保留上一次的进度，别把进度条打回 0
+                downloadProgress = if (p.fraction >= 0f) p.fraction else downloadProgress,
+                downloadBytes = p.bytesDownloaded,
+                downloadTotal = p.totalBytes,
+                downloadDone = p.totalBytes > 0 && p.bytesDownloaded >= p.totalBytes,
+            )
         }
     }
 

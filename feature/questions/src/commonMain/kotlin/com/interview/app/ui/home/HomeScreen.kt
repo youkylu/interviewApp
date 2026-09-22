@@ -99,6 +99,18 @@ fun HomeScreen(
     var showRestore by remember { mutableStateOf(false) }
     var showLanguageMenu by remember { mutableStateOf(false) }
 
+    // 分类网格的静态切分：算一次就够，**不要留在 LazyVerticalGrid 的 content lambda 里**。
+    // 原来写在 lambda 内，`categories.dropLast(...)` 每执行一次就复制一个列表，
+    // 而 content lambda 在页面重组时会重跑；顺带把「传给 items 的列表」变成稳定实例，
+    // 避免列表内容没变却因为实例变了而重建 item provider。
+    // 分类两列排布；总数为奇数时最后一个占满整行，避免末行留下空格。
+    val gridCategories = remember {
+        Category.all.dropLast(if (Category.all.size % 2 == 1) 1 else 0)
+    }
+    val wideTail = remember {
+        if (Category.all.size % 2 == 1) Category.all.last() else null
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -155,25 +167,21 @@ fun HomeScreen(
                     bottom = AppSpacing.xl,
                 ),
             ) {
-                // 分类两列排布；总数为奇数时最后一个占满整行，避免末行留下空格。
-                // 原先固定把「系统设计」当整行卡片，是因为当时刚好 5 个分类——
-                // 改成按奇偶判断后，以后增删分类都不必再回来改这里。
-                val categories = Category.all
-                val hasOddTail = categories.size % 2 == 1
-                items(categories.dropLast(if (hasOddTail) 1 else 0)) { category ->
+                // 切分在组合体里算好（见上方 gridCategories），这里只负责铺格子
+                items(gridCategories) { category ->
                     CategoryCard(
                         category = category,
                         isEnglish = language == AppLanguage.EN,
                         onClick = { onCategoryClick(category) },
                     )
                 }
-                if (hasOddTail) {
+                if (wideTail != null) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         CategoryCard(
-                            category = categories.last(),
+                            category = wideTail,
                             isEnglish = language == AppLanguage.EN,
                             wide = true,
-                            onClick = { onCategoryClick(categories.last()) },
+                            onClick = { onCategoryClick(wideTail) },
                         )
                     }
                 }

@@ -54,10 +54,13 @@ fun MarkdownText(
 ) {
     // 解析结果按原文记忆：聊天流式输出时原文每变一次重解析一次，GFM 解析几 KB 文本 <1ms，可接受
     val ast = remember(text) { parser.buildMarkdownTreeFromString(text) }
-    val colors = MdCodeColors(
-        codeBackground = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        linkColor = MaterialTheme.colorScheme.primary,
-    )
+    // 配色同理记忆化：它会被传进每个块 / 每个行内节点，作为参数参与跳过判断。
+    // 不记忆的话每帧新建一个实例（虽然 data class 的 equals 仍相等，但白分配）
+    val codeBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val linkColor = MaterialTheme.colorScheme.primary
+    val colors = remember(codeBg, linkColor) {
+        MdCodeColors(codeBackground = codeBg, linkColor = linkColor)
+    }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ast.children.forEach { RenderBlock(it, text, baseStyle, colors) }
     }
@@ -73,7 +76,7 @@ private data class MdCodeColors(val codeBackground: Color, val linkColor: Color)
 private fun RenderBlock(node: ASTNode, src: String, base: TextStyle, colors: MdCodeColors) {
     when (node.type) {
         MarkdownElementTypes.PARAGRAPH ->
-            Text(inlineString(node, src, colors), style = base)
+            Paragraph(node, src, base, colors)
 
         MarkdownElementTypes.ATX_1 ->
             Text(headingText(node, src), style = base.copy(fontSize = MaterialTheme.typography.headlineSmall.fontSize, fontWeight = FontWeight.Bold))
@@ -113,6 +116,29 @@ private fun RenderBlock(node: ASTNode, src: String, base: TextStyle, colors: MdC
     }
 }
 
+/**
+ * 段落。单独成一个 composable 是为了**把 AnnotatedString 的记忆化关在自己的作用域里**。
+ *
+ * 这里是流式输出的性能关口。整条 AI 回复是一个 [MarkdownText]，流式期间每 60ms 变一次，
+ * 于是 [RenderBlock] 对所有块都会重跑（`src` 变了，入参必然不等）。如果段落每帧重建
+ * AnnotatedString，`Text` 的入参就每帧不等 → **整条消息（含早已定型的前十几段）
+ * 每 60ms 全量重新排版一次**，越到后面越卡。
+ *
+ * 关键是把 `remember` 的 key 设成**本段自己的子串**而不是整篇 `src`：只有正在增长的
+ * 那一段重建，前面各段的 AnnotatedString 原样复用 → `Text` 因入参相等而跳过
+ * （[AnnotatedString] 是 `@Immutable` 且重写了 equals）→ 不触发重新排版。
+ *
+ * 这么做是等价的：`inlineString` 对 `src` 的唯一读法是 `src.substring(startOffset, endOffset)`，
+ * 且每个节点都是传入 node 的后代 —— 读取范围全部落在本段子串之内，
+ * 所以结果由「本段子串」唯一决定（链接也只取标签文本，不查引用定义表）。
+ */
+@Composable
+private fun Paragraph(node: ASTNode, src: String, base: TextStyle, colors: MdCodeColors) {
+    val own = node.textIn(src)
+    val annotated = remember(own, colors) { inlineString(node, src, colors) }
+    Text(annotated, style = base)
+}
+
 @Composable
 private fun ListBlock(node: ASTNode, src: String, base: TextStyle, colors: MdCodeColors, ordered: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -128,8 +154,12 @@ private fun ListBlock(node: ASTNode, src: String, base: TextStyle, colors: MdCod
                     modifier = Modifier.padding(top = 1.dp),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // 第一个子节点是列表标记（LIST_BULLET / LIST_NUMBER），跳过
-                    item.children.drop(1).forEach { RenderBlock(it, src, base, colors) }
+                    // 第一个子节点是列表标记（LIST_BULLET / LIST_NUMBER），跳过。
+                    // 用下标遍历而不是 drop(1)：drop 会复制一份子节点列表，
+                    // 而这段每帧都会重跑，没必要为「少看一个元素」付一次列表分配
+                    for (i in 1..item.children.lastIndex) {
+                        RenderBlock(item.children[i], src, base, colors)
+                    }
                 }
             }
         }
@@ -138,8 +168,10 @@ private fun ListBlock(node: ASTNode, src: String, base: TextStyle, colors: MdCod
 
 @Composable
 private fun CodeFence(node: ASTNode, src: String) {
-    // fenceCode 只是 substring + split，比解析便宜得多，不必 remember
-    val code = fenceCode(node, src)
+    // fenceCode 只是 substring + split + join，比解析便宜得多；但这段每帧都会重跑，
+    // 已定型的代码块没必要每帧重切一遍字符串，所以同样按「本节点子串」记忆化
+    val raw = node.textIn(src)
+    val code = remember(raw) { fenceCode(node, src) }
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
         shape = RoundedCornerShape(10.dp),
@@ -166,10 +198,13 @@ private fun QuoteBlock(node: ASTNode, src: String, base: TextStyle, colors: MdCo
         )
         Spacer(Modifier.width(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // 跳过 '>' 标记符与空白，递归渲染引用里的块级内容
-            node.children
-                .filter { it.type != MarkdownTokenTypes.BLOCK_QUOTE }
-                .forEach { RenderBlock(it, src, base, colors) }
+            // 跳过 '>' 标记符与空白，递归渲染引用里的块级内容。
+            // 用条件遍历而不是 filter{}.forEach{}：后者每帧都要过一遍中间列表
+            node.children.forEach { child ->
+                if (child.type != MarkdownTokenTypes.BLOCK_QUOTE) {
+                    RenderBlock(child, src, base, colors)
+                }
+            }
         }
     }
 }

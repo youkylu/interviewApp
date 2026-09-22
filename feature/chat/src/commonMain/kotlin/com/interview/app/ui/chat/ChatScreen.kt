@@ -81,6 +81,15 @@ import com.interview.app.ui.theme.pressScale
 /** 「存入题库」弹窗的数据：question = 用户的问题，answer = AI 回复 */
 private data class SaveDraft(val question: String, val answer: String)
 
+/**
+ * 折叠空白用的正则，提到文件级常量。
+ *
+ * 原先是写在 `SaveToBankDialog` 的 Text 参数里的 `Regex("\\s+")` —— 那是**组合期求值**，
+ * 输入标题每敲一个字就编译一次正则（Pattern.compile + 一次对象分配）。
+ * 正则本身与输入无关，编一次复用即可。
+ */
+private val WhitespaceRun = Regex("\\s+")
+
 /** 用户气泡的「小尾巴」圆角：右下角收小，指向发送者 */
 private val UserBubbleShape = RoundedCornerShape(
     topStart = AppRadius.cardLarge,
@@ -477,7 +486,7 @@ private fun SaveToBankDialog(
                     ),
                 )
                 Text(
-                    draft.answer.replace(Regex("\\s+"), " ").take(60) + "…",
+                    draft.answer.replace(WhitespaceRun, " ").take(60) + "…",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
