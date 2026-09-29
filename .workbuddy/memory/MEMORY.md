@@ -33,12 +33,20 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - Xcode 工程：Run Script phase（`cd "$SRCROOT/.."` + 显式 export JAVA_HOME——Xcode 的 PATH 里没有 java）调 `./gw :shared:embedAndSignAppleFrameworkForXcode`；`ENABLE_USER_SCRIPT_SANDBOXING = NO`；源文件在 `iosApp/iosApp/`。**手写 pbxproj 时 project 与 target 必须用两个不同的 XCConfigurationList**，指错会让 SWIFT_VERSION/INFOPLIST_FILE 全部失效。
 - **Kotlin/Native 两个必知**：① `Dispatchers.IO` 是 JVM-only（Native 上 internal，commonMain 引用即编译失败）→ 统一走 `platformIoDispatcher`（expect/actual，iOS 退 `Default`）；② ObjC **category** 方法（如 `NSLocale.preferredLanguages`）生成为**包级扩展**，必须 `import platform.Foundation.preferredLanguages`——与挂 companion 的普通类属性（如 `standardUserDefaults`）写法不同，可用 `klib dump-metadata` 排查归属。
 
-## 四、CMP 1.12.0 必记
+## 四、依赖版本必记（CMP 1.12.0 / 端侧推理）
 - `compose.material3` 钉 `1.12.0-alpha03`（1.12.0 线无 stable，Maven 最高 stable 仅 1.9.0）；不引 material-icons-extended（最高 1.7.3）→ `AppIcons.kt` 自绘。
 - **CMP 没有 BOM**（JetBrains 不发布 compose-bom，实测 404）。1.12.0 废弃 `compose.*` 访问器后，版本对齐＝toml 里 `composePlugin` 一个 version ref 喂 5 个构件（人工 BOM）。material3 alpha03 依赖 1.12.0-beta01，Gradle 取高升到 1.12.0 stable，兼容。
 - **`kotlin { android { androidResources.enable = true } }` 必配**（CMP-9547：AGP 9 下 composeResources 不拷进 Android assets，运行期 MissingResourceException）。
 - `packageOfResClass` 只填**包名**；读 composeResources 的模块要加 `compose.runtime` + `compose.components.resources`。
 - 桌面纯 JVM 模块源码放 `src/main/kotlin`；Kotlin `JVM_21`。expect class actual typealias 到抽象类时，expect/actual 都必须 `abstract class`。
+- **material3 1.12 的 TopAppBar 工厂已合并**：`TopAppBarColors` 从 5 字段扩到 6（新增 `subtitleContentColor`），
+  `topAppBarColors`/`centerAlignedTopAppBarColors`/`mediumTopAppBarColors`/`largeTopAppBarColors` 全部收敇为
+  **`TopAppBarDefaults.topAppBarColors(...)`**（后三个标 `@Deprecated(WARNING)`）。`CenterAlignedTopAppBar` 的
+  `colors` 默认值本就是它。`CenterAlignedTopAppBar` 另有一个 `@Deprecated(HIDDEN)` 旧重载（带 `contentPadding` 的才是源码可见的）。
+- **⚠️ `mediapipe = "0.10.35"` 这个 pin 不能升到 1.x**：MediaPipe LLM Inference API 已进入 **maintenance-only**，
+  官方建议迁到 **LiteRT-LM**；v1.0.0 release notes 含 "Remove iOS and Android LLM Inference Engine"。
+  `LlmInference` / `LlmInferenceSession` 是**类级** `@Deprecated`（javap 确认无 `since`/`forRemoval`，
+  且 aar 内无替代类）⇒ 那 8 条告警**不是改名能消的**，迁移是独立任务，必须真机验证（`ChatViewModel` 的 `ON_DEVICE` 路径）。
 
 ## 五、数据与种子题库
 - **Room KMP 3.0.2**（包名/插件 `androidx.room3`，扩展 `room3 { }`）；**手动迁移必须显式 CREATE TABLE**（空迁移启动即崩）。分页 `LIMIT/OFFSET`+`COUNT(*)`；搜索 `LIKE`，**不做 FTS**。

@@ -308,7 +308,9 @@ actual class TtsPlayer actual constructor() {
             BZip2CompressorInputStream(BufferedInputStream(FileInputStream(tar))),
         ).use { tais ->
             while (true) {
-                val entry = tais.nextTarEntry ?: break
+                // getNextEntry() 而非已弃用的 getNextTarEntry()：前者在 TarArchiveInputStream 里
+                // 就是 `return getNextTarEntry()` 的协变重写，返回类型仍是 TarArchiveEntry，纯改名
+                val entry = tais.nextEntry ?: break
                 if (entry.isDirectory) continue
                 // vits-melo-tts-zh_en/xxx -> xxx（去掉顶层组件）
                 val relative = entry.name.split('/').dropWhile { it.isBlank() }.toMutableList()

@@ -337,7 +337,8 @@ actual class VoiceInput actual constructor() {
                 BZip2CompressorInputStream(BufferedInputStream(FileInputStream(tar))),
             ).use { tais ->
                 while (true) {
-                    val entry = tais.nextTarEntry ?: break
+                    // getNextEntry() 而非已弃用的 getNextTarEntry()：前者就是后者的协变重写，纯改名
+                    val entry = tais.nextEntry ?: break
                     val name = File(entry.name).name
                     if (name in EXTRACT_FILES) {
                         FileOutputStream(File(dir, name)).use { out -> tais.copyTo(out) }

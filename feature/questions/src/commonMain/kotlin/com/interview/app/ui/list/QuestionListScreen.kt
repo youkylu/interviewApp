@@ -144,7 +144,7 @@ fun QuestionListScreen(
                         Icon(AppIcons.ArrowBack, contentDescription = s.back)
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
             )
