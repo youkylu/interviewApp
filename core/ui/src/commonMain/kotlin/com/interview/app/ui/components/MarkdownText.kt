@@ -36,6 +36,7 @@ import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.parser.CancellationToken
 import org.intellij.markdown.parser.MarkdownParser
 
 /**
@@ -52,8 +53,12 @@ fun MarkdownText(
     modifier: Modifier = Modifier,
     baseStyle: TextStyle = MaterialTheme.typography.bodyLarge,
 ) {
-    // 解析结果按原文记忆：聊天流式输出时原文每变一次重解析一次，GFM 解析几 KB 文本 <1ms，可接受
-    val ast = remember(text) { parser.buildMarkdownTreeFromString(text) }
+    // 解析结果按原文记忆：聊天流式输出时原文每变一次重解析一次，GFM 解析几 KB 文本 <1ms，可接受。
+    // 传参处显式取 CharSequence 视图：0.7.x 起 buildMarkdownTreeFromString(String) 已弃用
+    // （只作 ABI 兼容保留，官方重载收 CharSequence）。这里不是多余转换 —— 重载决议看静态类型，
+    // 直接传 String 仍会选中那个弃用重载。String 转 CharSequence 无拷贝。
+    val source: CharSequence = text
+    val ast = remember(text) { parser.buildMarkdownTreeFromString(source) }
     // 配色同理记忆化：它会被传进每个块 / 每个行内节点，作为参数参与跳过判断。
     // 不记忆的话每帧新建一个实例（虽然 data class 的 equals 仍相等，但白分配）
     val codeBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
@@ -66,7 +71,15 @@ fun MarkdownText(
     }
 }
 
-private val parser = MarkdownParser(GFMFlavourDescriptor())
+// 0.7.x 的 MarkdownParser 主构造是 (flavour, assertionsEnabled, cancellationToken)，
+// 单参 / 双参构造都已弃用（源码注释写明 "Use constructor with CancellationToken"，
+// 老签名只为 ABI 兼容保留）。用具名参数命中主构造，语义与旧写法完全一致：
+// assertionsEnabled 保持默认 true（解析异常照旧抛出），NonCancellable 表示不可中断 ——
+// 解析几 KB 文本 <1ms，且发生在 remember 里，没必要为此引入取消机制。
+private val parser = MarkdownParser(
+    GFMFlavourDescriptor(),
+    cancellationToken = CancellationToken.NonCancellable,
+)
 
 private data class MdCodeColors(val codeBackground: Color, val linkColor: Color)
 
