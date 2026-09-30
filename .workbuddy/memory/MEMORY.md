@@ -39,14 +39,8 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - **`kotlin { android { androidResources.enable = true } }` 必配**（CMP-9547：AGP 9 下 composeResources 不拷进 Android assets，运行期 MissingResourceException）。
 - `packageOfResClass` 只填**包名**；读 composeResources 的模块要加 `compose.runtime` + `compose.components.resources`。
 - 桌面纯 JVM 模块源码放 `src/main/kotlin`；Kotlin `JVM_21`。expect class actual typealias 到抽象类时，expect/actual 都必须 `abstract class`。
-- **material3 1.12 的 TopAppBar 工厂已合并**：`TopAppBarColors` 从 5 字段扩到 6（新增 `subtitleContentColor`），
-  `topAppBarColors`/`centerAlignedTopAppBarColors`/`mediumTopAppBarColors`/`largeTopAppBarColors` 全部收敇为
-  **`TopAppBarDefaults.topAppBarColors(...)`**（后三个标 `@Deprecated(WARNING)`）。`CenterAlignedTopAppBar` 的
-  `colors` 默认值本就是它。`CenterAlignedTopAppBar` 另有一个 `@Deprecated(HIDDEN)` 旧重载（带 `contentPadding` 的才是源码可见的）。
-- **⚠️ `mediapipe = "0.10.35"` 这个 pin 不能升到 1.x**：MediaPipe LLM Inference API 已进入 **maintenance-only**，
-  官方建议迁到 **LiteRT-LM**；v1.0.0 release notes 含 "Remove iOS and Android LLM Inference Engine"。
-  `LlmInference` / `LlmInferenceSession` 是**类级** `@Deprecated`（javap 确认无 `since`/`forRemoval`，
-  且 aar 内无替代类）⇒ 那 8 条告警**不是改名能消的**，迁移是独立任务，必须真机验证（`ChatViewModel` 的 `ON_DEVICE` 路径）。
+- **material3 1.12 的 TopAppBar 配色只剩一个工厂**：`TopAppBarColors` 由 5 字段扩到 6（+`subtitleContentColor`），`topAppBarColors`/`centerAligned`/`medium`/`large` 四合一为 **`TopAppBarDefaults.topAppBarColors(...)`**（后三个标弃用；`CenterAlignedTopAppBar` 的 `colors` 默认值本就是它，另有个 `@Deprecated(HIDDEN)` 旧重载）。等价性：新函数走 `copy(a..e, subtitleContentColor)`，`copy` 内每字段 `takeOrElse{this.x}` ⇒ 默认 `Color.Unspecified` 意为**沿用源值**（不是透明）。详见 `docs/弃用API清理-2026-09-29.md`。
+- **⚠️ `mediapipe = "0.10.35"` 不能升到 1.x**（`LlmInference` / `LlmInferenceSession` 是**类级** `@Deprecated`，无 `since`/`forRemoval`，aar 内也无替代类）⇒ 那 8 条告警**不是改名能消的**。LLM Inference API 已 **maintenance-only**，官方要求迁 **LiteRT-LM**（v1.0.0 notes 含 "Remove iOS and Android LLM Inference Engine"）；迁移是独立任务，必须真机验证（走 `ChatViewModel` 的 `ON_DEVICE` 路径）。
 
 ## 五、数据与种子题库
 - **Room KMP 3.0.2**（包名/插件 `androidx.room3`，扩展 `room3 { }`）；**手动迁移必须显式 CREATE TABLE**（空迁移启动即崩）。分页 `LIMIT/OFFSET`+`COUNT(*)`；搜索 `LIKE`，**不做 FTS**。
@@ -63,11 +57,12 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - **页面级 VM 必须用 `viewModel(key=…)` 挂在 NavBackStackEntry 上，不能用 `remember`**：列表用 remember → 进详情时组合销毁、VM+分页丢失，返回只剩第一页；详情用 remember → `onCleared` 永不触发，TTS 引擎泄漏、离开页面继续念。factory 的 `remember` key 必须覆盖它捕获的全部入参。VM 保活后要补「原地刷新」意图，否则详情页改动不反映。
 - **根部 VM（`ChatViewModel`）挂根 ViewModelStoreOwner**：曾用 `remember` ⇒ 不进 ViewModelStore、`clear()` 永不调用；MainActivity 没声明 `configChanges`，每次旋转/深色切换/分屏重建 Activity 就泄漏一个 VM（旧 VM 被 `AppDatabase → InvalidationTracker → Observer → Channel → 挂起 continuation` 强引用，GC 不掉且每次写库自查全表）。挂根部后作用域 = Activity/窗口级，跨 Tab 共享语义不变，但能跨配置变更存活并在真正结束时 `onCleared`。
 - **根部 owner 三端都现成（已查构件确认，别再怀疑）**：`lifecycle-viewmodel-compose` 2.11.0 的 `LocalViewModelStoreOwner` 走 host-default 机制，CMP 1.12.0 由 `ProvidePlatformCompositionLocals`（**skikoMain，桌面+iOS 共用**）把 owner 映射到 `ComposeContainer`（`setLifecycleState(DESTROYED)` 里 `viewModelStore.clear()`，这就是「窗口关闭 → onCleared」闭环）。**壳模块 `shared` 必须显式加 `implementation(libs.lifecycle.viewmodel.compose)`**（feature 是 implementation 引的，不传递）。
+- **首屏 loading 的初值必须是 `true`**：`viewModel()` 在组合期构造 VM，`init` 第一句若是挂起调用（如 `repo.resolveLang` 的 Room 查询）会先让出线程 ⇒ 组合用**初始状态**渲染首帧；初值 `false` 时「items 空 + 未加载」命中空状态分支，先画「没有匹配的题目」再切成转圈，**每开一次页面闪一帧**。中间态不会漏出：清空 items 与置 `isLoading` 在同一段不挂起的同步代码内，collector 恢复必然是一次派发，StateFlow 本身也合并。
 - **页面级生命周期不许 close 进程级单例**：`ChatEngine` 是 Koin `single`，其 `HttpClient` 是 `by lazy`、close 后不重建 ⇒ `ChatViewModel.onCleared` **只保留 `onDeviceController.unload()`**（可逆+幂等），**已删 `remoteEngine.close()`**（单向，会导致「Activity 结束再重开 → 远程对话永久失败」）。
 
 ### TTS 引擎（Android）
 - **「每轮一个引擎」结构**：`TtsPlayer.android` 里 `OfflineTts` 与 `AudioTrack` **刻意不做实例字段**，是 `speak()` 工作线程的局部变量，各自 `finally` 里 `releaseTrack(out)` / `runCatching { engine.free() }`；`speak()` 起新线程前先 `stop()` + `worker?.join(WORKER_JOIN_TIMEOUT_MS=1500)`；`shutdown()` 只 `stop()+join`、**不再 free**。
-  - 旧写法把新引擎赋字段 `tts`、唯一 `free()` 在 `shutdown()` ⇒「播完→再播」直接覆盖引用，上一个 kokoro 引擎（数百 MB native 内存）没人 free；`javap` 证实 jar 里**只有 `protected finalize()`、没有 Cleaner** ⇒ 只能等 GC+finalizer。改成「一轮引擎只归一轮播放所有」后，这条泄漏从结构上消失，`shutdown()` 也不再跨线程 `free()`（**谁创建谁释放始终在同一条线程**）。
+  - 为什么：旧写法把引擎赋实例字段、唯一 `free()` 在 `shutdown()` ⇒「播完→再播」直接覆盖引用，上一个 kokoro 引擎（数百 MB native）没人 free（jar 里**只有 `finalize()`、无 Cleaner**）⇒ 改成现在这样后泄漏**从结构上消失**。**规则：谁创建谁释放，且始终同一条线程。**
   - `totalFramesWritten` 仍是实例字段（`createTrack` 里 reset），靠 `speak()` 的 join 保证同一时刻只有一个 worker 写它。若要更快可叠「按模型目录缓存引擎」，但那会把 `free()` 变成跨线程资源，必须另加锁。
 - **`HttpModelDownloader` 的 `HttpClient` 收进伴生对象 `by lazy` 共享**：过去是实例字段 ⇒ TTS/STT 兜底路径 `runBlocking { HttpModelDownloader().download(…) }` 每 new 一个就多一套连接池+调度线程且没人 close。收进伴生对象后复用同一套，生命周期与进程一致，**不存在「谁来 close」**（因此没去改 `TtsPlayer`/`VoiceInput` 的 expect/actual 构造函数——要动 6~9 个文件，风险不匹配）。
 

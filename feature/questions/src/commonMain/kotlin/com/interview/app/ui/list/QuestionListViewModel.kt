@@ -22,7 +22,21 @@ data class QuestionListUiState(
     val items: List<Question> = emptyList(),
     /** 搜索框输入（未防抖的即时值） */
     val keywordInput: String = "",
-    val isLoading: Boolean = false,
+    /**
+     * 加载中。**初值必须是 true，不能图省事给 false。**
+     *
+     * VM 的 init 里第一件事是 `resolveLang`（一次 Room 查询），它在首帧渲染之前就挂起了：
+     * `viewModel()` 在组合期构造 VM → init 的协程跑到 `resolveLang` 让出线程 → 组合继续往下走
+     * 拿到**初始状态**渲染首帧。此时若 isLoading 为 false，`items 空 + 未加载` 会命中
+     * [QuestionListScreen] 里的空状态分支，先画出「没有匹配的题目」和空收件箱图标，
+     * 等 DB 查询回来才切成转圈 —— 每开一个分类都闪一下，慢设备上更明显。
+     *
+     * 置为 true 后首帧直接是转圈，全程不再出现「空」的中间态：
+     * `reload()` 里 `items = emptyList()` 与随后的 `isLoading = true` 处在同一段**不挂起**的
+     * 同步代码里，而 collector 的恢复必然是一次派发（StateFlow 本身也是合并的），
+     * 所以 UI 观察不到中间那个 false。
+     */
+    val isLoading: Boolean = true,
     /** 没有更多数据（本页返回条数小于 pageSize） */
     val endReached: Boolean = false,
     /** 英文题库未覆盖该分类、回退显示另一种语言时为 true */
