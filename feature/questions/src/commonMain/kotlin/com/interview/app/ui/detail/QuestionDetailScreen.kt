@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import com.interview.app.i18n.LocalStrings
 import com.interview.app.ui.components.AppCard
 import com.interview.app.ui.components.AppIcons
 import com.interview.app.ui.components.MarkdownText
+import com.interview.app.ui.runtime.stateField
 import com.interview.app.ui.theme.AppRadius
 import com.interview.app.ui.theme.AppSizes
 import com.interview.app.ui.theme.AppSpacing
@@ -99,7 +101,12 @@ fun QuestionDetailScreen(
             }
         },
     )
-    val state by vm.state.collectAsState()
+    // MVI：单一状态源。刻意不用 `val state by vm.state.collectAsState()` —— 那样函数体里
+    // 任何一句 `state.xxx` 都会把整个详情页登记成整份 UiState 的订阅者，而编辑态下
+    // 每敲一个字都会改 draft，于是整页函数体（连同 Scaffold、顶栏）跟着重建一次。
+    // 改为持 State 对象 + 按字段切订阅，draft 的读取下沉进 EditContent。
+    // 实现与判定依据见 com.interview.app.ui.runtime.stateField 的注释。
+    val uiState = vm.state.collectAsState()
 
     // 删除成功 → 返回上一页（一次性副作用）
     LaunchedEffect(Unit) {
@@ -109,13 +116,29 @@ fun QuestionDetailScreen(
     }
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    val isNew = state.isNew
+    val isNew by stateField(uiState) { it.isNew }
+    val isEditing by stateField(uiState) { it.isEditing }
+    // shown / canSwitchLanguage / canPlay / isTtsBusy 都是 UiState 上的派生 getter。
+    // 用 stateField 包住，等于「只订阅它们各自依赖的那几个字段」—— 例如编辑态下
+    // draft 一直在变，但 shown 拿到的还是同一个 Question 引用，顶栏就不会跟着重组
+    val shown by stateField(uiState) { it.shown }
+    val canSwitchLanguage by stateField(uiState) { it.canSwitchLanguage }
+    val canPlay by stateField(uiState) { it.canPlay }
+    val isTtsBusy by stateField(uiState) { it.isTtsBusy }
+    // 语言 Tab 的选中态：优先取当前展示的那条，回退到 base
+    val selectedLang by stateField(uiState) { it.shown?.lang ?: it.base?.lang ?: "" }
+    // 删除弹窗的文案要看这一行有没有配对
+    val hasPair by stateField(uiState) { it.base?.pairKey?.isNotBlank() == true }
 
     // 进度框防闪：准备阶段短于 300ms 就不弹。第二次播放时引擎已热（模型已加载），
     // Preparing 可能只持续几十毫秒，无脑弹框就是屏幕上「闪一下」。
     // 注意 key 必须是「是否忙碌」这个布尔值而不是 ttsState 本身：用 ttsState 做 key 时，
     // 每 200ms 一次的下载进度都会重启 LaunchedEffect，delay 永远跑不完，框就再也不显示了
-    val ttsBusy = state.ttsState is TtsState.Downloading || state.ttsState is TtsState.Preparing
+    // （收成 Boolean 的 derived 之后这一点由结构保证：下载进度变的是 ttsState 对象，
+    //   而这里只在「忙碌 ⇄ 空闲」翻转时才通知）
+    val ttsBusy by stateField(uiState) {
+        it.ttsState is TtsState.Downloading || it.ttsState is TtsState.Preparing
+    }
     var showTtsDialog by remember { mutableStateOf(false) }
     LaunchedEffect(ttsBusy) {
         if (!ttsBusy) {
@@ -135,7 +158,7 @@ fun QuestionDetailScreen(
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        if (isNew) s.newQuestion else (state.shown?.title ?: s.questionFallback),
+                        if (isNew) s.newQuestion else (shown?.title ?: s.questionFallback),
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                     )
@@ -147,15 +170,15 @@ fun QuestionDetailScreen(
                 },
                 actions = {
                     // TTS 播放/停止（仅查看态显示；桌面/不支持端由 canPlay + isSupported 共同决定）
-                    if (state.canPlay && ttsSupported) {
+                    if (canPlay && ttsSupported) {
                         IconButton(onClick = { vm.dispatch(QuestionDetailIntent.TogglePlayback) }) {
                             Icon(
-                                if (state.isTtsBusy) AppIcons.Stop else AppIcons.Play,
-                                contentDescription = if (state.isTtsBusy) s.stopPlaying else s.play,
+                                if (isTtsBusy) AppIcons.Stop else AppIcons.Play,
+                                contentDescription = if (isTtsBusy) s.stopPlaying else s.play,
                             )
                         }
                     }
-                    if (state.isEditing) {
+                    if (isEditing) {
                         IconButton(onClick = { vm.dispatch(QuestionDetailIntent.Save) }) {
                             Icon(AppIcons.Check, contentDescription = s.save)
                         }
@@ -180,9 +203,9 @@ fun QuestionDetailScreen(
                 .padding(padding),
         ) {
             // 查看模式且有配对时显示「中文 | English」对照切换
-            if (state.canSwitchLanguage) {
+            if (canSwitchLanguage) {
                 LanguageTabs(
-                    selected = state.shown?.lang ?: state.base?.lang ?: "",
+                    selected = selectedLang,
                     onSelect = { vm.dispatch(QuestionDetailIntent.SwitchLanguage(it)) },
                     modifier = Modifier.padding(
                         start = AppSpacing.lg,
@@ -192,9 +215,9 @@ fun QuestionDetailScreen(
                     ),
                 )
             }
-            if (state.isEditing) {
+            if (isEditing) {
                 EditContent(
-                    draft = state.draft,
+                    uiState = uiState,
                     onTitleChange = { vm.dispatch(QuestionDetailIntent.UpdateDraft(title = it)) },
                     onSummaryChange = { vm.dispatch(QuestionDetailIntent.UpdateDraft(summary = it)) },
                     onContentChange = { vm.dispatch(QuestionDetailIntent.UpdateDraft(content = it)) },
@@ -202,19 +225,22 @@ fun QuestionDetailScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                ViewContent(question = state.shown, modifier = Modifier.fillMaxSize())
+                ViewContent(question = shown, modifier = Modifier.fillMaxSize())
             }
         }
     }
 
     // TTS 进行中 / 出错的反馈：下载与准备共用同一个对话框（切换阶段不销毁重建），
     // 失败也要显式告知——否则对话框直接消失，用户只会以为「点一下又重来」
-    val tts = state.ttsState
-    if (tts is TtsState.Error) {
+    val tts by stateField(uiState) { it.ttsState }
+    // `tts` 是委托属性（`by`），Kotlin 不对委托属性做 smart cast —— 编译期就报
+    // "Smart cast to 'TtsState.Error' is impossible"。先落成普通局部变量再用
+    val ttsError = tts as? TtsState.Error
+    if (ttsError != null) {
         AlertDialog(
             onDismissRequest = { vm.dispatch(QuestionDetailIntent.DismissTtsError) },
             title = { Text(s.ttsFailed) },
-            text = { Text(tts.message) },
+            text = { Text(ttsError.message) },
             confirmButton = {
                 TextButton(onClick = { vm.dispatch(QuestionDetailIntent.DismissTtsError) }) {
                     Text(s.ok)
@@ -229,7 +255,6 @@ fun QuestionDetailScreen(
     }
 
     if (showDeleteConfirm) {
-        val hasPair = state.base?.pairKey?.isNotBlank() == true
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(s.deleteTitle) },
@@ -381,9 +406,17 @@ private fun Section(label: String, text: String) {
     }
 }
 
+/**
+ * 编辑态表单。**单独成组件是为了把「每次按键」引起的重组限制在表单内部。**
+ *
+ * 编辑时每敲一个字都会改 `draft`，而「改 draft」这件事与顶栏、语言 Tab、Scaffold 都无关。
+ * 参数收 `State` 而不是 `Question?`：传值等于在调用方先把值读出来，订阅照样留在
+ * [QuestionDetailScreen] 上，每次按键仍然重跑整页；传 State 对象本身，读取动作才发生在
+ * 真正需要它的地方。四个输入框各自只在自己那段 `value` 变化时重组。
+ */
 @Composable
 private fun EditContent(
-    draft: Question?,
+    uiState: State<QuestionDetailUiState>,
     onTitleChange: (String) -> Unit,
     onSummaryChange: (String) -> Unit,
     onContentChange: (String) -> Unit,
@@ -391,6 +424,8 @@ private fun EditContent(
     modifier: Modifier,
 ) {
     val s = LocalStrings.current
+    // 草稿只在这里被读 —— 订阅落在本组件内部，不外溢到页面根
+    val draft by stateField(uiState) { it.draft }
     val scroll = rememberScrollState()
     Column(
         modifier = modifier

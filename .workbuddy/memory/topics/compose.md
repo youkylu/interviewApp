@@ -159,3 +159,60 @@ material3 `ScaffoldLayout` 的公式：
 2. 它有 `InteractionSource` 与 `Boolean` 两个重载 —— **自绘手势控件**
    （如聊天页麦克风的 `pointerInput + detectTapGestures`）**不发布 InteractionSource 事件**，
    只能用 Boolean 版自己记按住状态。
+
+## 八、订阅收窄：`stateField` 与「传 `State` 不传值」
+
+完整报告见仓库 `docs/重组收窄-2026-09-30.md`，这里只留判据与坑。
+
+**机制**：Compose 的订阅粒度是 **`State` 对象**，不是字段。`val state by vm.state.collectAsState()`
+之后在函数体里读任意字段，整页就成为**整份 UiState** 的订阅者 —— 该页任何字段变化都重跑页面函数体。
+
+**工具**：`core/ui/.../ui/runtime/UiStateField.kt` 的
+
+```kotlin
+@Composable
+fun <S, T> stateField(source: State<S>, selector: (S) -> T): State<T> = remember(source) {
+    derivedStateOf(structuralEqualityPolicy()) { selector(source.value) }
+}
+```
+
+**「值没变就不重组」的权威依据**（`runtime-1.12.0-sources.jar`，
+`commonMain/.../snapshots/SnapshotStateObserver.kt`）：
+
+```kotlin
+// Invalidate only if currentValue is different than observed on read
+val policy = derivedState.policy ?: structuralEqualityPolicy()
+if (!policy.equivalent(derivedState.currentRecord.currentValue, previousValue)) {
+    valueToScopes.forEachScopeOf(derivedState) { scope -> invalidated.add(scope) }
+} else {
+    statesToReread.add(derivedState)   // 值相等：不失效，只补读依赖
+}
+```
+
+两点必须知道：
+1. `derivedStateOf { }` **不带 policy 时 policy 是 `null`**（`DerivedState.kt` 的 KDoc：
+   *"Derived states without mutation policy trigger updates on each dependency change"*）。
+   上面那段 `?: structuralEqualityPolicy()` 是**兜底实现细节**，所以包装里显式传 policy。
+2. List 的比较走 `AbstractList.equals` 开头的 `if (o == this) return true` 短路 ——
+   `UiState.copy()` 没改到的字段仍是**同一个引用** ⇒ **O(1)**，不是逐元素比。
+
+**核心手法（比 `stateField` 本身更重要）**：**传 `State`，不要传值**。
+`SearchField(uiState, …)` / `InputRow(text: State<String>, …)` / `ChatMessageList(uiState, …)`
+之所以收 `State` 而不是 `String`，是因为**传值等于在调用方先把值读出来**，订阅照样留在调用方。
+Compose 的订阅是**读取时**登记的，不是参数传递时登记的。
+
+**两个约束**：
+- `selector` 必须是**不捕获外部变量**的纯选择器（`remember(source)` 只认 `source`；
+  捕获变量的选择器会被永久冻结）。调用点一律写 `{ it.xxx }` 字面量。
+- 同一个字段**不能在别处再读一次**，否则订阅又回到外层。
+
+**坑：`by` 委托属性不能 smart cast**。`val tts by stateField(uiState) { it.ttsState }` 之后
+`if (tts is TtsState.Error) { tts.message }` 编译报
+*"'tts' is a property that has open or custom getter"* —— 委托属性每次访问都调 `getValue`，
+编译器无法保证两次读到同一对象。**先取局部 val 再用**。（本项目两处：
+详情页 `ttsState`、聊天页 `draft`。）
+
+**量化（按状态迁移数出来，非运行时打点）**：聊天流式 flush 200ms
+⇒ 一次 20s 回答旧写法 ≈100 次页面重跑、新写法 **2 次**（`draft` 在本页只读成 `{ it.draft != null }`）；
+设置页下载 334MB 模型（3min）旧写法 ≈900 次、新写法 **0 次**；
+四个输入框（题库搜索 / 详情编辑 / 设置 base url / 设置 model path）敲字旧写法每键 1 次整页、新写法 **0 次**。

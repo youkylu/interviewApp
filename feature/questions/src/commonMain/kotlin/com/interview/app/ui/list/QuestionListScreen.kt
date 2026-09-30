@@ -30,10 +30,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
@@ -56,6 +58,7 @@ import com.interview.app.i18n.LocalLanguage
 import com.interview.app.i18n.LocalStrings
 import com.interview.app.ui.components.AppCard
 import com.interview.app.ui.components.AppIcons
+import com.interview.app.ui.runtime.stateField
 import com.interview.app.ui.theme.AppElevation
 import com.interview.app.ui.theme.AppSizes
 import com.interview.app.ui.theme.AppSpacing
@@ -97,31 +100,43 @@ fun QuestionListScreen(
             }
         },
     )
-    // MVI：单一状态源
-    val state by vm.state.collectAsState()
-    val questions = state.items
-    val isLoading = state.isLoading
-    val endReached = state.endReached
-    val usingFallback = state.usingFallback
-    val keyword = state.keywordInput
+    // MVI：单一状态源。
+    //
+    // 这里刻意**不用** `val state by vm.state.collectAsState()`：`by` 取值之后，函数体里
+    // 任何一句 `state.xxx` 都会把「整个 QuestionListScreen 函数体」登记成整份 UiState
+    // 的订阅者 —— 搜索框每敲一个字（keywordInput 变化）都会重跑函数体、重建 Scaffold
+    // 和顶栏，而列表数据在那一刻根本没变。
+    //
+    // 改成持有 State 对象本身、按字段切订阅：只有对应字段的**值**真的变了才重跑本函数。
+    // 实现与判定依据见 com.interview.app.ui.runtime.stateField 的注释。
+    val uiState = vm.state.collectAsState()
+    val questions by stateField(uiState) { it.items }
+    val isLoading by stateField(uiState) { it.isLoading }
+    val endReached by stateField(uiState) { it.endReached }
+    val usingFallback by stateField(uiState) { it.usingFallback }
+    // keywordInput 刻意不在这里读 —— 它下沉进了 SearchField，原因见那个组件的注释
     val listState = rememberLazyListState()
 
     // 滚动到「距底部还剩 PREFETCH_COUNT 条」时预加载下一页。
     //
-    // ⚠️ derived 块里读的必须是 state.items（一次 State 读），不能读上面那个局部 val questions：
-    // remember{} 没有 key、只求值一次，会把「首帧的 questions」永久捕获进 lambda ——
-    // 而首帧时 VM 刚创建、items 还是空表，size 就冻结在 0，条件恒真，于是每加载完一页
-    // 立刻又派发一次 LoadMore，打开任意分类都会把该分类全部题目串行拉完，
-    // 无限滚动直接退化成全量加载。读 State 则每次求值都取最新值，并自动成为依赖。
+    // ⚠️ derived 块里读的必须是 State 本身（`uiState.value`），不能读上面那些 `by` 出来的
+    // 局部名 —— 那些是在组合作用域里读，会把订阅登记到 QuestionListScreen 自己身上。
+    // 在 calculation **内部**读则不会外溢：订阅落在 derived 上，只有 items 真的换了引用
+    // 才会波及下面这个 Boolean。
+    // 另外 `remember {}` 没有 key、只求值一次，所以这里绝不能捕获「首帧的 items 值」——
+    // 首帧 VM 刚创建、items 还是空表，size 冻结在 0 会让条件恒真，每加载完一页立刻又派发
+    // 一次 LoadMore，打开任意分类都会把该分类全部题目串行拉完，无限滚动退化成全量加载。
     val shouldLoadMore by remember {
-        derivedStateOf {
+        derivedStateOf(structuralEqualityPolicy()) {
             // 首帧 / 空列表时 visibleItemsInfo 为空，直接不触发，避免开局就误发一次
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
                 ?: return@derivedStateOf false
-            lastVisible >= state.items.size - PREFETCH_COUNT
+            lastVisible >= uiState.value.items.size - PREFETCH_COUNT
         }
     }
-    LaunchedEffect(shouldLoadMore, state.items.size, endReached) {
+    // key 里必须用 questions（上面那条已收窄的 derived），不能用 `uiState.value.items.size`：
+    // 后者等于「读整份 UiState」，会让敲字时的 keywordInput 变化也重跑本函数，收窄就白做了
+    LaunchedEffect(shouldLoadMore, questions.size, endReached) {
         if (shouldLoadMore) vm.dispatch(QuestionListIntent.LoadMore)
     }
 
@@ -172,27 +187,9 @@ fun QuestionListScreen(
                 )
             }
 
-            // 搜索框改为「填充式」：之前是描边输入框，在描边卡片列表上方再压一个描边框，
-            // 页面里出现三种「框」互相打架。填充式无边框与设置页的表单、聊天输入栏统一。
-            OutlinedTextField(
-                value = keyword,
-                onValueChange = { vm.dispatch(QuestionListIntent.SetKeyword(it)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = AppSpacing.lg,
-                        vertical = AppSpacing.sm,
-                    ),
-                placeholder = { Text(s.searchHint) },
-                leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.small,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = Color.Transparent,
-                ),
+            SearchField(
+                uiState = uiState,
+                onKeywordChange = { vm.dispatch(QuestionListIntent.SetKeyword(it)) },
             )
 
             if (questions.isEmpty() && isLoading) {
@@ -217,12 +214,62 @@ fun QuestionListScreen(
 }
 
 /**
+ * 搜索框。**单独成组件是为了把「每次按键」引起的重组限制在这个输入框内部。**
+ *
+ * 搜索链路是「每次按键发一个意图 → VM 改 `state.keywordInput` → 防抖到期后才真正查库」，
+ * 所以敲字过程中页面上其它部分的数据一点没变。但只要 `keywordInput` 是在
+ * [QuestionListScreen] 的函数体里读出来的，订阅就落在整个页面上 —— 每敲一个字，
+ * 函数体连同 Scaffold、顶栏、FAB 都要重建一次。把「读」下沉到这里之后，
+ * 敲字只让本组件重组。
+ *
+ * 参数收 `State` 而不是 `String`：传值等于在调用方先把值读出来，订阅照样留在调用方；
+ * 传 State 对象本身，读取动作才发生在真正需要它的地方。这与聊天页把输入文本
+ * 下沉进 `InputRow`、把流式草稿下沉进 `ChatMessageList` 是同一个手法。
+ *
+ * 视觉：填充式输入框。原先用描边输入框，在描边卡片列表上方再压一个描边框，
+ * 页面里出现三种「框」互相打架；填充式无边框与设置页表单、聊天输入栏统一。
+ */
+@Composable
+private fun SearchField(
+    uiState: State<QuestionListUiState>,
+    onKeywordChange: (String) -> Unit,
+) {
+    val s = LocalStrings.current
+    // keywordInput 只在这里被读 —— 订阅落在本组件内部，不外溢到页面根
+    val keyword by stateField(uiState) { it.keywordInput }
+    OutlinedTextField(
+        value = keyword,
+        onValueChange = onKeywordChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = AppSpacing.lg,
+                vertical = AppSpacing.sm,
+            ),
+        placeholder = { Text(s.searchHint) },
+        leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
+        singleLine = true,
+        shape = MaterialTheme.shapes.small,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = Color.Transparent,
+        ),
+    )
+}
+
+/**
  * 题目列表本体。**单独成组件是为了把「搜索框输入」引起的重组挡在列表之外。**
  *
  * 搜索的流程是「每次按键发一个意图 → VM 改 `state.keywordInput` → 防抖到期后才真正查库」，
- * 也就是敲字的过程中**列表数据根本没变**。但 `QuestionListScreen` 读的是整个 state，
- * 每次按键都会重组；LazyColumn 若直接写在那里，列表内容 lambda 会跟着重跑、
- * item provider 被换成新的 —— 当前可见的每一张卡片都要重组一遍，**每敲一个字一次**。
+ * 也就是敲字的过程中**列表数据根本没变**。
+ *
+ * 注意这层隔离和「页面函数体是否重跑」是两件事：上层已经用 `stateField` 把
+ * `keywordInput` 的读取下沉进了 `SearchField`，敲字不再重跑页面函数体；但列表仍然单独
+ * 成组件 —— 只要列表内容 lambda 写在页面函数体里，任何引起函数体重跑的变化
+ * （items 换页、isLoading 翻转、从详情页返回后的原地刷新）都会重建 item provider，
+ * 当前可见的每一张卡片都要跟着重组一遍。
  *
  * 拆出来之后，这里的入参（questions / isLoading / endReached / listState）在敲字期间
  * 全都不变 → 整个列表直接跳过，只有那个输入框自己重组。

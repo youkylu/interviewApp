@@ -48,6 +48,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,7 @@ import org.koin.compose.koinInject
 import com.interview.app.i18n.LocalStrings
 import com.interview.app.ui.components.AppIcons
 import com.interview.app.ui.components.MarkdownText
+import com.interview.app.ui.runtime.stateField
 import com.interview.app.ui.settings.formatMb
 import com.interview.app.ui.theme.AppRadius
 import com.interview.app.ui.theme.AppSizes
@@ -107,8 +109,21 @@ private val UserBubbleShape = RoundedCornerShape(
 @Composable
 fun ChatScreen(vm: ChatViewModel) {
     val s = LocalStrings.current
-    val state by vm.state.collectAsState()
-    var input by remember { mutableStateOf("") }
+    // MVI：单一状态源，但按字段切订阅（见 com.interview.app.ui.runtime.stateField）。
+    // 流式输出时 draft 每 200ms 增长一次：若整个函数体订阅整份 UiState，每次 flush 都要
+    // 重跑页面函数体、重建 Scaffold —— 而 Scaffold 里的东西（顶栏、清空按钮、输入栏）
+    // 跟草稿内容无关。
+    val uiState = vm.state.collectAsState()
+    val messages by stateField(uiState) { it.messages }
+    val savedToBank by stateField(uiState) { it.savedToBank }
+    val generating by stateField(uiState) { it.generating }
+    // 草稿「有没有」单独订阅：只在 null ⇄ 非 null 时翻转一次，决定显示空状态还是列表。
+    // 草稿的「长度」与「内容」都不在这里读 —— 它们下沉进了 ChatMessageList，
+    // 一个用来触发跟随滚动、一个用来渲染流式正文。
+    val hasDraft by stateField(uiState) { it.draft != null }
+    // 输入文本改为持有 MutableState 对象（而不是它的值）再交给 InputRow：
+    // 敲字只让输入栏重组，不再重跑整个聊天页。下面的事件回调里读它用 input.value
+    val input = remember { mutableStateOf("") }
     var showClearConfirm by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
@@ -117,9 +132,9 @@ fun ChatScreen(vm: ChatViewModel) {
     // 一次前缀列表再做线性扫描，整表 O(n²)，而且 item lambda 每次重组都会重跑。
     // 这里一次前向扫描算好，只在 messages 变化时才重算。
     // （Kotlin/Native 没有 JIT，列表复制比 JVM 贵，这个改写对 iOS 的收益更明显）
-    val userQuestionAt = remember(state.messages) {
+    val userQuestionAt = remember(messages) {
         var lastUser: String? = null
-        state.messages.map { m ->
+        messages.map { m ->
             if (m.role == ChatRole.USER) {
                 lastUser = m.content
                 null
@@ -161,19 +176,19 @@ fun ChatScreen(vm: ChatViewModel) {
 
     fun beginVoice() {
         // 保留已输入的文字，识别结果追加在后面
-        val base = if (input.isBlank()) "" else input + " "
+        val base = if (input.value.isBlank()) "" else input.value + " "
         listening = true
         voice.start(
             onStatus = { voiceStatus = it },
-            onPartial = { partial -> input = base + partial },
+            onPartial = { partial -> input.value = base + partial },
             onFinal = { text ->
                 listening = false
                 voiceStatus = null
                 if (text.isNullOrBlank()) {
-                    input = base.trimEnd()
+                    input.value = base.trimEnd()
                     voiceHint = true
                 } else {
-                    input = base + text
+                    input.value = base + text
                 }
             },
         )
@@ -216,28 +231,16 @@ fun ChatScreen(vm: ChatViewModel) {
     // 却看不到自己刚发的那条，会以为发送失败）
     var pinToBottom by remember { mutableStateOf(false) }
 
-    // 新消息 / 流式增量到达时滚到底部（messages.size 变化 或 draft 增长都触发）。
-    // - 用 scrollToItem 而不是 animateScrollToItem：流式期间 key 每几十毫秒变一次，
-    //   每次都重启一次滚动动画，动画互相打断，看起来反而卡；直接定位到底部即可
-    // - 用户正在往上翻阅读时不抢位置：只在「已在底部附近」或「刚发出消息」时跟随
-    LaunchedEffect(state.messages.size, state.draft?.length) {
-        val last = if (state.draft != null) state.messages.size else state.messages.lastIndex
-        if (last < 0) return@LaunchedEffect
-        val visibleLast = listState.layoutInfo.visibleItemsInfo.lastOrNull()
-        val follow = pinToBottom ||
-            visibleLast == null ||
-            visibleLast.index >= listState.layoutInfo.totalItemsCount - 2
-        if (follow) {
-            pinToBottom = false
-            listState.scrollToItem(last)
-        }
-    }
+    // 「新消息 / 流式增量到达时滚到底部」的跟随逻辑已下沉进 ChatMessageList：
+    // 它只依赖 messages / draft / listState，而 draft 每 200ms 变一次 ——
+    // 写在页面函数体里，等于让「跟随滚动」把整页连同 Scaffold 一起拖着重跑。
+    // 页面这边只负责在用户主动发送时把 pinToBottom 置 true（见下面的 onSend）。
 
     // 存入题库弹窗：非空 = 打开（question->answer 的一轮问答）
     var saveDraft by remember { mutableStateOf<SaveDraft?>(null) }
     // 「已存入题库」瞬时提示，2.5 秒自动消失
-    LaunchedEffect(state.savedToBank) {
-        if (state.savedToBank != null) {
+    LaunchedEffect(savedToBank) {
+        if (savedToBank != null) {
             kotlinx.coroutines.delay(2500)
             vm.dispatch(ChatIntent.ConsumeSavedToBank)
         }
@@ -271,17 +274,19 @@ fun ChatScreen(vm: ChatViewModel) {
                 .consumeWindowInsets(padding)
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            if (state.messages.isEmpty() && state.draft == null) {
+            if (messages.isEmpty() && !hasDraft) {
                 EmptyChat(Modifier.weight(1f))
             } else {
-                // 消息列表单独成组件：state 里 generating / savedToBank / error 等字段变化时
-                // 本函数仍会重组，但这里的入参（messages / draft / userQuestionAt 的引用）没变
-                // → 整个列表直接跳过，不再重跑 LazyColumn 的构建
+                // 消息列表单独成组件：它自己去 uiState 里读 draft（草稿每 200ms 变一次），
+                // 并把「跟随滚动」一并接管。这样流式期间本函数不被 draft 拖着重组，
+                // 只有列表自身跟着草稿走。
                 ChatMessageList(
-                    messages = state.messages,
-                    draft = state.draft,
+                    uiState = uiState,
+                    messages = messages,
                     userQuestionAt = userQuestionAt,
                     listState = listState,
+                    pinToBottom = pinToBottom,
+                    onPinConsumed = { pinToBottom = false },
                     onSaveToBank = { question, answer -> saveDraft = SaveDraft(question, answer) },
                     modifier = Modifier
                         .weight(1f)
@@ -300,22 +305,22 @@ fun ChatScreen(vm: ChatViewModel) {
             if (voiceHint) {
                 StatusHint(s.voiceNoMatch, color = MaterialTheme.colorScheme.error)
             }
-            state.savedToBank?.let {
+            savedToBank?.let {
                 StatusHint("${s.savedToBank}：$it", color = MaterialTheme.colorScheme.primary, maxLines = 1)
             }
 
             InputRow(
                 text = input,
-                onTextChange = { input = it },
-                generating = state.generating,
+                onTextChange = { input.value = it },
+                generating = generating,
                 voiceSupported = voice.isSupported,
                 listening = listening,
                 onMicTap = { tapMic() },
                 onMicHoldStart = { holdStart() },
                 onMicHoldEnd = { holdEnd() },
                 onSend = {
-                    vm.dispatch(ChatIntent.SendMessage(input))
-                    input = ""
+                    vm.dispatch(ChatIntent.SendMessage(input.value))
+                    input.value = ""
                     // 自己发的消息一定要看到：即使此前往上翻过历史，这一轮也跟到底部
                     pinToBottom = true
                 },
@@ -379,21 +384,51 @@ private fun StatusHint(
 }
 
 /**
- * 消息列表：正式消息 + 流式草稿。
+ * 消息列表：正式消息 + 流式草稿，并负责「新内容到达时跟随滚动」。
  *
- * 单独成组件是为了收窄重组作用域 —— 它只依赖 messages / draft / 预计算好的
- * [userQuestionAt]，与 generating、savedToBank、语音状态、下载进度这些字段解耦：
- * 后者变化时本组件入参引用不变，直接跳过组合。
+ * 单独成组件是为了收窄重组作用域。注意这里不只是「入参没变就跳过」——**流式草稿是主动
+ * 在本组件里读的**：`draft` 每 200ms 增长一次，如果它在页面函数体里被读出来再传进来，
+ * 页面函数体（连同 Scaffold、顶栏、输入栏）也要跟着每 200ms 重跑一次。
+ * 参数收 `State` 而不是 `String?`，读取动作才会落在这里，订阅也就落在这里。
+ *
+ * 滚动跟随一并放进来是同一个理由：它只需要 messages / draft / listState 三样东西，
+ * 与 generating、savedToBank、语音状态、下载进度这些字段无关。
  */
 @Composable
 private fun ChatMessageList(
+    uiState: State<ChatUiState>,
     messages: List<ChatMessage>,
-    draft: String?,
     userQuestionAt: List<String?>,
     listState: LazyListState,
+    pinToBottom: Boolean,
+    onPinConsumed: () -> Unit,
     onSaveToBank: (question: String, answer: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 草稿只在这里被读 —— 订阅落在本组件内部，不外溢到页面根
+    val draft by stateField(uiState) { it.draft }
+    // 委托属性不能 smart cast（`draft != null` 之后在 item lambda 里用不了），
+    // 而草稿要跨 item lambda 使用，这里先落成普通局部变量
+    val draftText = draft
+
+    // 新消息 / 流式增量到达时滚到底部（messages.size 变化 或 draft 增长都触发）。
+    // - 用 scrollToItem 而不是 animateScrollToItem：流式期间 key 每几十毫秒变一次，
+    //   每次都重启一次滚动动画，动画互相打断，看起来反而卡；直接定位到底部即可
+    // - 用户正在往上翻阅读时不抢位置：只在「已在底部附近」或「刚发出消息」时跟随
+    //   （pinToBottom 由页面在「用户发出消息」时置 true，跟随一次后回调清掉）
+    LaunchedEffect(messages.size, draftText?.length) {
+        val last = if (draftText != null) messages.size else messages.lastIndex
+        if (last < 0) return@LaunchedEffect
+        val visibleLast = listState.layoutInfo.visibleItemsInfo.lastOrNull()
+        val follow = pinToBottom ||
+            visibleLast == null ||
+            visibleLast.index >= listState.layoutInfo.totalItemsCount - 2
+        if (follow) {
+            onPinConsumed()
+            listState.scrollToItem(last)
+        }
+    }
+
     LazyColumn(
         state = listState,
         modifier = modifier,
@@ -413,10 +448,10 @@ private fun ChatMessageList(
                 onSaveToBank = { if (question != null) onSaveToBank(question, msg.content) },
             )
         }
-        if (draft != null) {
+        if (draftText != null) {
             item(key = "draft") {
                 MessageItem(
-                    ChatMessage(id = -1, role = ChatRole.ASSISTANT, content = draft),
+                    ChatMessage(id = -1, role = ChatRole.ASSISTANT, content = draftText),
                     generating = true,
                 )
             }
@@ -721,10 +756,16 @@ private fun CircleActionButton(
     }
 }
 
-/** 悬浮胶囊输入栏：圆角输入框 + 麦克风键（短按免提 / 长按说话） + 圆形发送/停止键 */
+/**
+ * 悬浮胶囊输入栏：圆角输入框 + 麦克风键（短按免提 / 长按说话） + 圆形发送/停止键。
+ *
+ * `text` 收 `State<String>` 而不是 `String`：传值等于在页面函数体里先把文本读出来，
+ * 于是**每敲一个字都要重跑整个聊天页**（连同 Scaffold）。传 State 对象本身，
+ * 读取发生在下面那一行，订阅也就只落在条输入栏上。
+ */
 @Composable
 private fun InputRow(
-    text: String,
+    text: State<String>,
     onTextChange: (String) -> Unit,
     generating: Boolean,
     voiceSupported: Boolean,
@@ -736,6 +777,8 @@ private fun InputRow(
     onStop: () -> Unit,
 ) {
     val s = LocalStrings.current
+    // 输入文本的唯一读取入口：整条输入栏（含发送键可用态）只订阅这一处
+    val value by text
     // 麦克风是自绘手势，不发布 InteractionSource 事件，按住状态只能自己记
     var micPressed by remember { mutableStateOf(false) }
     Row(
@@ -747,7 +790,7 @@ private fun InputRow(
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
     ) {
         OutlinedTextField(
-            value = text,
+            value = value,
             onValueChange = onTextChange,
             placeholder = { Text(if (listening) s.voiceListening else s.chatInputHint) },
             modifier = Modifier.weight(1f),
@@ -818,7 +861,7 @@ private fun InputRow(
             }
         }
         // 圆形动作键：生成中是红色停止，否则是主色发送
-        val canSend = text.isNotBlank() && !generating
+        val canSend = value.isNotBlank() && !generating
         val bg = when {
             generating -> MaterialTheme.colorScheme.errorContainer
             canSend -> MaterialTheme.colorScheme.primary

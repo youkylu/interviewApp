@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,15 +49,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.interview.app.domain.model.ChatSettings
 import com.interview.app.domain.model.ChatSource
 import com.interview.app.domain.repository.OnDeviceModelInfo
 import org.koin.compose.koinInject
 import com.interview.app.i18n.LocalStrings
+import com.interview.app.ui.chat.ChatUiState
 import com.interview.app.ui.chat.ChatViewModel
 import com.interview.app.ui.components.AppCard
 import com.interview.app.ui.components.AppIcons
+import com.interview.app.ui.runtime.stateField
 import com.interview.app.ui.theme.AppMotion
 import com.interview.app.ui.theme.AppRadius
 import com.interview.app.ui.theme.AppSizes
@@ -71,9 +76,26 @@ import com.interview.app.ui.theme.tabular
 @Composable
 fun SettingsScreen(vm: ChatViewModel) {
     val s = LocalStrings.current
-    val state by vm.state.collectAsState()
+    // MVI：单一状态源，但**按字段切订阅**（见 com.interview.app.ui.runtime.stateField）。
+    //
+    // 这一页有两种高频变化，都不能让整个函数体重跑：
+    // 1. 在「远程 base url / api key / 模型名 / 模型路径」输入框里敲字 ——
+    //    每次按键都会 dispatch → 改 settings → 若函数体读了这些字段，整页（含 TopAppBar、
+    //    分组卡片、分段控件）跟着重跑；
+    // 2. 下载端侧模型 —— 进度每 200ms 变一次，一直是「整页重组」的重灾区。
+    // 所以：上面只订阅「低频开关量」；文本输入下沉进 [SettingsField]、
+    // 数值输入下沉进 [SettingsNumericField]、下载区块下沉进 [DownloadSection]，
+    // 由它们各自订阅自己那一两个字段。
+    val uiState = vm.state.collectAsState()
+    val source by stateField(uiState) { it.settings.source }
+    val error by stateField(uiState) { it.error }
+    val onDeviceLoading by stateField(uiState) { it.onDeviceLoading }
+    val onDeviceLoaded by stateField(uiState) { it.onDeviceLoaded }
     // 端侧模型平台元信息（默认下载地址 / 后缀 / 存放目录），由数据层提供
     val modelInfo = koinInject<OnDeviceModelInfo>()
+    // PasswordVisualTransformation 没有重写 equals，每次重组都是新实例 ——
+    // 直接内联会让 SettingsField 的入参永远「不相等」而无法跳过。提成常量。
+    val passwordTransform = remember { PasswordVisualTransformation() }
 
     // ⚠️ 必须 remember：`options` 的类型是 `List<Pair<…>>`，`List` 不是稳定类型，
     // 强跳过模式下这类参数按**引用**比较。写成内联的 `listOf(...)` 每次重组都是新实例，
@@ -103,7 +125,7 @@ fun SettingsScreen(vm: ChatViewModel) {
             verticalArrangement = Arrangement.spacedBy(AppSpacing.xxl),
         ) {
             // ---- 错误提示条：下载 / 加载失败必须可见（否则点了没反应）----
-            state.error?.let { err ->
+            error?.let { err ->
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     shape = MaterialTheme.shapes.small,
@@ -152,7 +174,7 @@ fun SettingsScreen(vm: ChatViewModel) {
                     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
                         SegmentedControl(
                             options = sourceOptions,
-                            selectedIndex = if (state.settings.source == ChatSource.REMOTE) 0 else 1,
+                            selectedIndex = if (source == ChatSource.REMOTE) 0 else 1,
                             onSelect = { i ->
                                 vm.dispatch(
                                     ChatIntent.UpdateSettings { it.copy(source = if (i == 0) ChatSource.REMOTE else ChatSource.ON_DEVICE) },
@@ -160,7 +182,7 @@ fun SettingsScreen(vm: ChatViewModel) {
                             },
                         )
                         Text(
-                            text = if (state.settings.source == ChatSource.REMOTE) s.sourceRemote else s.sourceOnDevice,
+                            text = if (source == ChatSource.REMOTE) s.sourceRemote else s.sourceOnDevice,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -169,38 +191,43 @@ fun SettingsScreen(vm: ChatViewModel) {
             }
 
             // ---- 远程 API 参数（仅远程模式下显示）----
-            if (state.settings.source == ChatSource.REMOTE) {
+            if (source == ChatSource.REMOTE) {
                 GroupCard {
                     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
-                        FilledField(
+                        SettingsField(
+                            uiState = uiState,
                             label = s.labelBaseUrl,
-                            value = state.settings.remoteBaseUrl,
-                            onValueChange = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(remoteBaseUrl = v.trim()) }) },
+                            select = { it.remoteBaseUrl },
+                            commit = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(remoteBaseUrl = v.trim()) }) },
                         )
-                        FilledField(
+                        SettingsField(
+                            uiState = uiState,
                             label = s.labelApiKey,
-                            value = state.settings.remoteApiKey,
-                            onValueChange = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(remoteApiKey = v.trim()) }) },
-                            visualTransformation = PasswordVisualTransformation(),
+                            select = { it.remoteApiKey },
+                            commit = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(remoteApiKey = v.trim()) }) },
+                            visualTransformation = passwordTransform,
                         )
-                        FilledField(
+                        SettingsField(
+                            uiState = uiState,
                             label = s.labelRemoteModel,
-                            value = state.settings.remoteModel,
-                            onValueChange = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(remoteModel = v.trim()) }) },
+                            select = { it.remoteModel },
+                            commit = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(remoteModel = v.trim()) }) },
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
-                            NumericField(
+                            SettingsNumericField(
+                                uiState = uiState,
                                 label = s.labelTemperature,
-                                value = state.settings.temperature,
+                                select = { it.temperature },
                                 parse = { it.toFloatOrNull() },
-                                onCommit = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(temperature = v) }) },
+                                commit = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(temperature = v) }) },
                                 modifier = Modifier.weight(1f),
                             )
-                            NumericField(
+                            SettingsNumericField(
+                                uiState = uiState,
                                 label = s.labelMaxTokens,
-                                value = state.settings.maxTokens,
+                                select = { it.maxTokens },
                                 parse = { it.toIntOrNull() },
-                                onCommit = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(maxTokens = v) }) },
+                                commit = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(maxTokens = v) }) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -209,7 +236,7 @@ fun SettingsScreen(vm: ChatViewModel) {
             }
 
             // ---- 端侧模型（仅端侧模式下显示，与上方远程 API 参数区块的显隐逻辑对称）----
-            if (state.settings.source == ChatSource.ON_DEVICE) {
+            if (source == ChatSource.ON_DEVICE) {
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                     GroupHeader(s.sectionOnDevice)
                     GroupCard {
@@ -217,8 +244,8 @@ fun SettingsScreen(vm: ChatViewModel) {
                             // 状态行：彩色圆点 + 描述
                             val extra = LocalAppColors.current
                             val (dotColor, statusText) = when {
-                                state.onDeviceLoading -> MaterialTheme.colorScheme.tertiary to s.hintModelLoading
-                                state.onDeviceLoaded -> extra.success to s.hintModelLoaded
+                                onDeviceLoading -> MaterialTheme.colorScheme.tertiary to s.hintModelLoading
+                                onDeviceLoaded -> extra.success to s.hintModelLoaded
                                 else -> extra.neutralEmphasis to s.hintModelNotLoaded
                             }
                             Row(
@@ -243,12 +270,12 @@ fun SettingsScreen(vm: ChatViewModel) {
                             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                                 FilledTonalButton(
                                     onClick = { vm.dispatch(ChatIntent.LoadOnDeviceModel) },
-                                    enabled = !state.onDeviceLoading,
+                                    enabled = !onDeviceLoading,
                                     contentPadding = PaddingValues(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
                                 ) {
                                     Text(s.btnLoadModel, style = MaterialTheme.typography.labelLarge)
                                 }
-                                if (state.onDeviceLoaded) {
+                                if (onDeviceLoaded) {
                                     TextButton(
                                         onClick = { vm.dispatch(ChatIntent.UnloadOnDeviceModel) },
                                         contentPadding = PaddingValues(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
@@ -258,92 +285,170 @@ fun SettingsScreen(vm: ChatViewModel) {
                                 }
                             }
 
-                            FilledField(
+                            SettingsField(
+                                uiState = uiState,
                                 label = s.labelModelPath + "（" + modelInfo.fileExtension + "）",
-                                value = state.settings.onDeviceModelPath,
-                                onValueChange = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(onDeviceModelPath = v.trim()) }) },
+                                select = { it.onDeviceModelPath },
+                                commit = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(onDeviceModelPath = v.trim()) }) },
                             )
 
-                            // 默认模型下载：左标签右紧凑按钮；下载中变进度条 + 实时字节数
-                            if (state.downloadProgress != null) {
-                                val p = state.downloadProgress ?: 0f
-                                val bytesText = if (state.downloadTotal > 0) {
-                                    "${formatMb(state.downloadBytes)} / ${formatMb(state.downloadTotal)}"
-                                } else {
-                                    formatMb(state.downloadBytes)
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
-                                    ) {
-                                        LinearProgressIndicator(
-                                            progress = { p },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(AppRadius.pill)),
-                                        )
-                                        // 等宽数字：百分比从 9% 跳到 10% 时宽度不变，进度条旁不会左右抖
-                                        Text(
-                                            "${(p * 100).toInt()}%",
-                                            style = MaterialTheme.typography.labelMedium.tabular(),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    // 字节数每 200ms 变一次，是最需要 tabular 的地方
-                                    Text(
-                                        bytesText,
-                                        style = MaterialTheme.typography.labelSmall.tabular(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
-                                    ) {
-                                        TextButton(
-                                            onClick = { vm.dispatch(ChatIntent.CancelDownload) },
-                                            // 取消下载是个「止损」动作，热区给足
-                                            modifier = Modifier.height(AppSizes.minTouchTarget),
-                                        ) {
-                                            Text(s.chatStop, color = MaterialTheme.colorScheme.error)
-                                        }
-                                    }
-                                }
-                            } else {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(s.defaultModel, style = MaterialTheme.typography.bodyMedium)
-                                        Text(
-                                            text = modelInfo.defaultUrl.substringAfterLast('/'),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    FilledTonalButton(
-                                        onClick = {
-                                            val name = modelInfo.defaultUrl.substringAfterLast('/')
-                                            val dir = modelInfo.defaultDirectory()
-                                            vm.dispatch(ChatIntent.DownloadModel(modelInfo.defaultUrl, "$dir/$name"))
-                                        },
-                                        contentPadding = PaddingValues(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
-                                    ) {
-                                        Icon(
-                                            AppIcons.Download,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(AppSizes.iconSm),
-                                        )
-                                        Spacer(Modifier.width(AppSpacing.xs))
-                                        Text(s.download, style = MaterialTheme.typography.labelLarge)
-                                    }
-                                }
-                            }
+                            // 默认模型下载：下载中进度每 200ms 变一次 —— 单独成组件，
+                            // 让「进度变化」只重跑这一个区块，不再连带上层卡片与整页
+                            DownloadSection(
+                                uiState = uiState,
+                                modelInfo = modelInfo,
+                                onCancel = { vm.dispatch(ChatIntent.CancelDownload) },
+                                onDownload = { url, path -> vm.dispatch(ChatIntent.DownloadModel(url, path)) },
+                            )
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---------- 按字段订阅的包装：把「读值」下沉到真正需要它的组件里 ----------
+
+/**
+ * 设置项文本输入：**值由本组件自己订阅**。
+ *
+ * `select` 在这里、也只在这里被调用 —— 于是「读 `settings.remoteBaseUrl`」这个动作
+ * 发生在本组件的作用域内，而不是页面函数体。在 base url 框里敲字只会重跑这一个输入框，
+ * 页面上的其它卡片、顶栏、分段控件都不受影响。
+ *
+ * 两个约束（都由 [stateField] 的语义决定）：
+ * 1. `select` 必须是**纯选择器**、不捕获会变化的外部变量 —— 调用点一律写成
+ *    `{ it.remoteBaseUrl }` 这种不捕获任何东西的字面量，编译器会把它记忆化成同一实例，
+ *    `remember(source)` 因此不会重建 derived；
+ * 2. 页面函数体里**不能再读同一个字段**（哪怕只为别处 UI 再读一次），否则订阅又回到外层。
+ */
+@Composable
+private fun SettingsField(
+    uiState: State<ChatUiState>,
+    label: String,
+    select: (ChatSettings) -> String,
+    commit: (String) -> Unit,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+) {
+    val value by stateField(uiState) { select(it.settings) }
+    FilledField(
+        label = label,
+        value = value,
+        onValueChange = commit,
+        visualTransformation = visualTransformation,
+    )
+}
+
+/** [NumericField] 的按字段订阅包装，理由同 [SettingsField]。 */
+@Composable
+private fun <T : Number> SettingsNumericField(
+    uiState: State<ChatUiState>,
+    label: String,
+    select: (ChatSettings) -> T,
+    parse: (String) -> T?,
+    commit: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val value by stateField(uiState) { select(it.settings) }
+    NumericField(label = label, value = value, parse = parse, onCommit = commit, modifier = modifier)
+}
+
+/**
+ * 端侧模型下载区块：进度条 / 字节数 / 取消，或「下载」按钮。
+ *
+ * 下载期间 `downloadProgress`、`downloadBytes` 各自每 200ms 变一次，是这一页仅剩的
+ * 高频源。单独成组件后，这三个字段的订阅只落在本组件上 —— 页面函数体以及上面的
+ * 「状态圆点 / 加载按钮 / 模型路径」都不再跟着动。
+ *
+ * 入参只收 `State<ChatUiState>`（稳定类型）与常量 / 回调，没有 `List` 之类的不稳定参数，
+ * 所以父级重组时本组件能正常跳过；反过来本组件重组时也不会波及父级。
+ */
+@Composable
+private fun DownloadSection(
+    uiState: State<ChatUiState>,
+    modelInfo: OnDeviceModelInfo,
+    onCancel: () -> Unit,
+    onDownload: (url: String, targetPath: String) -> Unit,
+) {
+    val s = LocalStrings.current
+    val progress by stateField(uiState) { it.downloadProgress }
+    val total by stateField(uiState) { it.downloadTotal }
+    val bytes by stateField(uiState) { it.downloadBytes }
+
+    if (progress != null) {
+        val p = progress ?: 0f
+        val bytesText = if (total > 0) {
+            "${formatMb(bytes)} / ${formatMb(total)}"
+        } else {
+            formatMb(bytes)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+            ) {
+                LinearProgressIndicator(
+                    progress = { p },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(AppRadius.pill)),
+                )
+                // 等宽数字：百分比从 9% 跳到 10% 时宽度不变，进度条旁不会左右抖
+                Text(
+                    "${(p * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // 字节数每 200ms 变一次，是最需要 tabular 的地方
+            Text(
+                bytesText,
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.End,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(
+                    onClick = onCancel,
+                    // 取消下载是个「止损」动作，热区给足
+                    modifier = Modifier.height(AppSizes.minTouchTarget),
+                ) {
+                    Text(s.chatStop, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(s.defaultModel, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = modelInfo.defaultUrl.substringAfterLast('/'),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            FilledTonalButton(
+                onClick = {
+                    val name = modelInfo.defaultUrl.substringAfterLast('/')
+                    val dir = modelInfo.defaultDirectory()
+                    onDownload(modelInfo.defaultUrl, "$dir/$name")
+                },
+                contentPadding = PaddingValues(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
+            ) {
+                Icon(
+                    AppIcons.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(AppSizes.iconSm),
+                )
+                Spacer(Modifier.width(AppSpacing.xs))
+                Text(s.download, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

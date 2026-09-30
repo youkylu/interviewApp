@@ -70,15 +70,14 @@ CMP 四端面试题 App（Windows/macOS/Android/iOS）。底部三 Tab（题库/
 - **⚠️ JNI 回调必须用具名类**：native 侧要的是**装箱 `Integer`** 描述符，Kotlin lambda 只生成 `int invoke(float[])` ⇒ `NoSuchMethodError` → Runtime abort。**任何 JNI 回调都要 javap/dexdump 核对描述符**。
 
 ## 八、Compose 性能与重组（做法与量化见 `topics/compose.md`）
-- **别做经典稳定性优化**：Kotlin 2.4 默认 strong skipping（unstable 参数按 `===` 比、lambda 自动 remember）。要压的是**状态更新频率**与**状态读取作用域**。
-  - **唯一必须改的例外**：`List`/`Map` 参数永远判 unstable ⇒ 内联字面量（`SegmentedControl(options = listOf(…))`）每帧都不相等 ⇒ 子组件**永久无法跳过**，必须提到 `remember`。判据：看类型是否重写 `equals`。**已验证不是问题的别再查**：`TextFieldColors`（`@Immutable` **且**重写 `equals`）、`TopAppBarColors`、`TextStyle`、`Modifier` 元素、`BorderStroke`。
+- **别做经典稳定性优化**：Kotlin 2.4 默认 strong skipping（unstable 参数按 `===` 比、lambda 自动 remember）。要压的是**状态更新频率**与**状态读取作用域**。判据＝类型是否重写 `equals`（有 ⇒ 能跳过）；**别查了**：`TextFieldColors`/`TopAppBarColors`/`TextStyle`/`Modifier` 元素/`BorderStroke` 都安全。唯一例外：`List`/`Map` 内联字面量（`listOf(…)`）永远判不等 ⇒ 必须 `remember`。
+- **订阅粒度＝`State` 对象，不是字段**：`by vm.state.collectAsState()` 后在函数体读任意字段 ⇒ 整页订阅整份 UiState。切字段用 `ui/runtime/stateField(uiState) { it.xxx }`；**要收窄的值必须下沉进子组件、并传 `State` 而不是值**（传值＝在调用方先读，收窄作废）。四页已收窄（题库/详情/聊天/设置），量化见 `docs/重组收窄-2026-09-30.md`。**`by` 委托属性不能 smart cast**（`tts is Error` 后取字段须另存局部 val）。
 - **先读编译器报告再动手**：`{module}/build/compose-reports/*-composables.txt` 里找**不是** `restartable skippable` 的组件。
 - **流式累积必须用 `StringBuilder`**（`draft += delta` 是 O(n²)）；**流式 `setState` 与下载进度都按 200ms 时间片收敛**。
 - **`MarkdownText` 段落 `remember` key 取「本节点自己的子串」**，不能取整篇 `src`。
 - **`remember { derivedStateOf { … } }` 里绝不能捕获外层局部 `val`**（会冻结在**首帧**；曾让分页退化成全量加载）—— 在 derived 块内直接读 `state.items`。
 - **`@Composable` getter 不能在非组合上下文调用**（如 `WindowInsets.ime`）；**`koinInject` 也不能放进 `remember {}`**。
-- **列表拆分**：`LazyColumn` 必须独立成组件（`QuestionListBody`），否则敲字每键重组整屏；网格切分算出的 List、`listOf`、组合期 `Regex(…)` 一律提前到 `remember`/文件级。
-- **自绘图标**：26 个一律 `by lazyIcon(…)`（`object` 初始化全有或全无）。
+- **列表拆分**：`LazyColumn` 必须独立成组件，否则敲字每键重组整屏 + 重建 item provider；网格切分算出的 List、`listOf`、组合期 `Regex(…)` 一律提前到 `remember`/文件级。**自绘图标** 26 个一律 `by lazyIcon(…)`。
 
 ## 九、UI 与内边距（完整推导见 `topics/compose.md`）
 - **系统内边距所有权**：双层 Scaffold，壳层已设 `contentWindowInsets = systemBars.only(Horizontal + Bottom)` —— **顶部只能有一层管**（TopAppBar 内部已 `windowInsetsPadding`，壳层再算一遍就叠两次）。targetSdk 37 ⇒ Android 15+ 强制 edge-to-edge，这些值都非 0。
