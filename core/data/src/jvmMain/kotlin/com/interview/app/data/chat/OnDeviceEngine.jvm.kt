@@ -4,6 +4,8 @@ import de.kherud.llama.InferenceParameters
 import de.kherud.llama.LlamaIterator
 import de.kherud.llama.LlamaModel
 import de.kherud.llama.ModelParameters
+import com.interview.app.domain.model.ChatMessage
+import com.interview.app.domain.model.ChatRole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -105,6 +107,10 @@ actual class OnDeviceEngine {
     actual val loadedModelPath: String
         get() = loadedPath
 
+    /** 桌面固定按 [DEFAULT_CTX_SIZE] 建 KV cache，所以自报的就是这个值 */
+    actual val contextTokens: Int
+        get() = DEFAULT_CTX_SIZE
+
     actual suspend fun load(modelPath: String, temperature: Float, maxTokens: Int) {
         withContext(Dispatchers.IO) {
             mutex.withLock {
@@ -158,7 +164,7 @@ actual class OnDeviceEngine {
         cancelled.set(true)
     }
 
-    actual fun generateStream(prompt: String): Flow<String> = flow {
+    actual fun generateStream(history: List<ChatMessage>): Flow<String> = flow {
         val engine = model
         if (engine == null) {
             throw IllegalStateException("端侧模型尚未加载，请先下载并加载 .gguf 模型")
@@ -171,7 +177,9 @@ actual class OnDeviceEngine {
             var iterator: LlamaIterator? = null
             var completed = false
             try {
-                val params = InferenceParameters(prompt)
+                // llama.cpp 没有模板层，只有一段裸文本 ⇒ 这里自己拼 ChatML（Qwen2.5 训练格式）。
+                // Android 端相反：模板由 LiteRT-LM 按模型自带的模板渲染，见 OnDeviceEngine 的 KDoc。
+                val params = InferenceParameters(buildChatMl(history))
                     .setTemperature(temperature)
                     .setStopStrings(*STOP_STRINGS)
                 // n_predict 只约束「输出」长度（Android 的 maxTokens 是输入+输出总长，语义不同）；
@@ -204,6 +212,24 @@ actual class OnDeviceEngine {
             }
         }
     }.flowOn(Dispatchers.IO)
+
+    /**
+     * 把结构化历史渲染成 ChatML 文本（Qwen2.5 的训练格式，`<|im_end|>` 已在 [STOP_STRINGS] 里当停止词）。
+     *
+     * 为什么拼在 jvm 端而不是对话层：llama.cpp 只吃裸文本、没有 chat template；
+     * 而 Android 的 LiteRT-LM 自带模板，拼文本反而会被套两层。渲染是**平台能力差异**，
+     * 所以放在 actual 里（见 [OnDeviceEngine] 的 KDoc）。
+     */
+    private fun buildChatMl(history: List<ChatMessage>): String = buildString {
+        append("<|im_start|>system\n")
+        append(ON_DEVICE_SYSTEM_PROMPT)
+        append("<|im_end|>\n")
+        for (msg in history) {
+            val role = if (msg.role == ChatRole.USER) "user" else "assistant"
+            append("<|im_start|>$role\n${msg.content}<|im_end|>\n")
+        }
+        append("<|im_start|>assistant\n")
+    }
 
     private fun releaseModel() {
         synchronized(lock) {

@@ -36,8 +36,8 @@ kotlin {
 
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
-            // MediaPipe LLM Inference：Android 端侧大模型推理
-            implementation(libs.mediapipe.tasks.genai)
+            // LiteRT-LM：Android 端侧大模型推理（MediaPipe LLM Inference 的官方替代，类级 deprecated）
+            implementation(libs.litertlm.android)
             // sherpa-onnx：语音转文字兜底 + 离线 TTS 合成。
             // jar-only 坐标（仓库内 Maven 模块，见 settings.gradle.kts 的 libs-repo）；
             // libsherpa-onnx-jni.so 等 native 库在 androidApp/src/main/jniLibs/。

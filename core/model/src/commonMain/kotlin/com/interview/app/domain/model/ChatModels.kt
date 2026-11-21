@@ -25,7 +25,7 @@ enum class ChatSource { REMOTE, ON_DEVICE }
  * 对话配置。整个 App 一份，持久化到各端偏好存储。
  *
  * - 远程：任意 OpenAI 兼容服务（官方 API / Ollama / vLLM / 各种中转），填 baseUrl + key + 模型名即可
- * - 端侧：Android 用 MediaPipe（.task），桌面 JVM 用 llama.cpp（.gguf），模型文件路径可下载也可手动填
+ * - 端侧：Android 用 LiteRT-LM（.litertlm），桌面 JVM 用 llama.cpp（.gguf），模型文件可下载（下载地址可在设置页改）也可手动填路径
  */
 @Serializable
 data class ChatSettings(
@@ -42,6 +42,12 @@ data class ChatSettings(
     // ---- 端侧模型 ----
     /** 已下载/手动指定的本地模型文件绝对路径，空串表示还没有 */
     val onDeviceModelPath: String = "",
+    /**
+     * 端侧模型下载地址。空串 = 用平台默认地址（[OnDeviceModelInfo.defaultUrl]）。
+     * 平台默认地址可能随上游仓库调整而失效（比如 LiteRT-LM 的 .litertlm 在不同仓库间迁移），
+     * 遇到 404 / 下载失败时，在此粘贴一个可用的 .litertlm 下载地址即可，无需改代码重编。
+     */
+    val onDeviceModelUrl: String = "",
     // ---- TTS 语音播放 ----
     /** 朗读语速倍率：1.0 = 正常速度 */
     val ttsSpeed: Float = 1.0f,

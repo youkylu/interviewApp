@@ -110,7 +110,7 @@ private val UserBubbleShape = RoundedCornerShape(
 fun ChatScreen(vm: ChatViewModel) {
     val s = LocalStrings.current
     // MVI：单一状态源，但按字段切订阅（见 com.interview.app.ui.runtime.stateField）。
-    // 流式输出时 draft 每 200ms 增长一次：若整个函数体订阅整份 UiState，每次 flush 都要
+    // 流式输出时 draft 每 60ms 增长一次：若整个函数体订阅整份 UiState，每次 flush 都要
     // 重跑页面函数体、重建 Scaffold —— 而 Scaffold 里的东西（顶栏、清空按钮、输入栏）
     // 跟草稿内容无关。
     val uiState = vm.state.collectAsState()
@@ -232,7 +232,7 @@ fun ChatScreen(vm: ChatViewModel) {
     var pinToBottom by remember { mutableStateOf(false) }
 
     // 「新消息 / 流式增量到达时滚到底部」的跟随逻辑已下沉进 ChatMessageList：
-    // 它只依赖 messages / draft / listState，而 draft 每 200ms 变一次 ——
+    // 它只依赖 messages / draft / listState，而 draft 每 60ms 变一次 ——
     // 写在页面函数体里，等于让「跟随滚动」把整页连同 Scaffold 一起拖着重跑。
     // 页面这边只负责在用户主动发送时把 pinToBottom 置 true（见下面的 onSend）。
 
@@ -277,7 +277,7 @@ fun ChatScreen(vm: ChatViewModel) {
             if (messages.isEmpty() && !hasDraft) {
                 EmptyChat(Modifier.weight(1f))
             } else {
-                // 消息列表单独成组件：它自己去 uiState 里读 draft（草稿每 200ms 变一次），
+                // 消息列表单独成组件：它自己去 uiState 里读 draft（草稿每 60ms 变一次），
                 // 并把「跟随滚动」一并接管。这样流式期间本函数不被 draft 拖着重组，
                 // 只有列表自身跟着草稿走。
                 ChatMessageList(
@@ -387,8 +387,8 @@ private fun StatusHint(
  * 消息列表：正式消息 + 流式草稿，并负责「新内容到达时跟随滚动」。
  *
  * 单独成组件是为了收窄重组作用域。注意这里不只是「入参没变就跳过」——**流式草稿是主动
- * 在本组件里读的**：`draft` 每 200ms 增长一次，如果它在页面函数体里被读出来再传进来，
- * 页面函数体（连同 Scaffold、顶栏、输入栏）也要跟着每 200ms 重跑一次。
+ * 在本组件里读的**：`draft` 每 60ms 增长一次，如果它在页面函数体里被读出来再传进来，
+ * 页面函数体（连同 Scaffold、顶栏、输入栏）也要跟着每 60ms 重跑一次。
  * 参数收 `State` 而不是 `String?`，读取动作才会落在这里，订阅也就落在这里。
  *
  * 滚动跟随一并放进来是同一个理由：它只需要 messages / draft / listState 三样东西，

@@ -1,5 +1,6 @@
 package com.interview.app.data.chat
 
+import com.interview.app.domain.model.ChatMessage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.flow
 actual class OnDeviceEngine {
     actual val isLoaded: Boolean get() = false
     actual val loadedModelPath: String get() = ""
+    actual val contextTokens: Int get() = 0
 
     actual suspend fun load(modelPath: String, temperature: Float, maxTokens: Int) {
         throw NotImplementedError("iOS 端侧推理尚未接入：请使用远程大模型（设置页配置 API）")
@@ -25,20 +27,20 @@ actual class OnDeviceEngine {
 
     actual fun cancel() = Unit
 
-    actual fun generateStream(prompt: String): Flow<String> =
+    actual fun generateStream(history: List<ChatMessage>): Flow<String> =
         flow {
             throw NotImplementedError("iOS 端侧推理尚未接入：请使用远程大模型（设置页配置 API）")
         }
 }
 
 /**
- * iOS 默认模型：同样用 litert-community 的 Qwen2.5-0.5B（.task 格式，与 Android 相同），
- * 接入 MediaPipe iOS 后可直接复用。
+ * iOS 默认模型：与 Android 用同一份 litert-community 产物（.litertlm），
+ * 接入 LiteRT-LM 的 Swift/Kotlin 桥后再复用。
  */
 actual val onDeviceModelUrlDefault: String =
-    "https://hf-mirror.com/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
+    "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
 
-actual val onDeviceModelExtension: String = ".task"
+actual val onDeviceModelExtension: String = ".litertlm"
 
 /** iOS：Documents/models 目录 */
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)

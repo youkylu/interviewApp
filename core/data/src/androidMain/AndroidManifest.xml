@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 端侧模型下载期间用前台服务保活：熄屏后系统会冻结后台进程的网络，
+         没有前台服务的话几百 MB 的模型永远下不完（断点续传只能保证「下次接着下」）。
+         dataSync 类型在 API 34+ 必须同时声明权限与 foregroundServiceType，否则 startForeground 直接崩。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- API 33+ 展示下载进度通知需要运行时授权；未授权时服务照跑、通知不显示（下载不受影响） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <!-- 不导出：只有本进程的下载器会拉起它 -->
+        <service
+            android:name="com.interview.app.data.chat.ModelDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+
+</manifest>

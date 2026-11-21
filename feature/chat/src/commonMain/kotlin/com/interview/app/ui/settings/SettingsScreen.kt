@@ -292,6 +292,13 @@ fun SettingsScreen(vm: ChatViewModel) {
                                 commit = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(onDeviceModelPath = v.trim()) }) },
                             )
 
+                            SettingsField(
+                                uiState = uiState,
+                                label = s.labelModelUrl,
+                                select = { it.onDeviceModelUrl.ifBlank { modelInfo.defaultUrl } },
+                                commit = { v -> vm.dispatch(ChatIntent.UpdateSettings { it.copy(onDeviceModelUrl = v.trim()) }) },
+                            )
+
                             // 默认模型下载：下载中进度每 200ms 变一次 —— 单独成组件，
                             // 让「进度变化」只重跑这一个区块，不再连带上层卡片与整页
                             DownloadSection(
@@ -375,6 +382,9 @@ private fun DownloadSection(
     val progress by stateField(uiState) { it.downloadProgress }
     val total by stateField(uiState) { it.downloadTotal }
     val bytes by stateField(uiState) { it.downloadBytes }
+    // 下载地址：优先用户填写的 onDeviceModelUrl，空则回落平台默认地址。
+    // 读值下沉到这里，父级与上方「状态圆点 / 加载按钮 / 模型路径」不会因它变动而重组。
+    val url by stateField(uiState) { it.settings.onDeviceModelUrl.ifBlank { modelInfo.defaultUrl } }
 
     if (progress != null) {
         val p = progress ?: 0f
@@ -427,18 +437,18 @@ private fun DownloadSection(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(s.defaultModel, style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    text = modelInfo.defaultUrl.substringAfterLast('/'),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                    Text(
+                        text = url.substringAfterLast('/'),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
             }
             FilledTonalButton(
                 onClick = {
-                    val name = modelInfo.defaultUrl.substringAfterLast('/')
+                    val name = url.substringAfterLast('/')
                     val dir = modelInfo.defaultDirectory()
-                    onDownload(modelInfo.defaultUrl, "$dir/$name")
+                    onDownload(url, "$dir/$name")
                 },
                 contentPadding = PaddingValues(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
             ) {
